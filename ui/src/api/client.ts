@@ -133,6 +133,9 @@ interface BootstrapResponse {
 }
 
 let _token: string | null = null
+// Whether _token was entered by the user, here or in another tab, as opposed to
+// handed out by the service. Tracked here because storage may be unavailable.
+let _entered = false
 
 // A browser on another machine is not given the token automatically: the user
 // enters it once and it is remembered here.
@@ -160,9 +163,29 @@ export async function submitToken(token: string): Promise<boolean> {
     return false
   }
   _token = token
+  _entered = true
   storeToken(token)
   tokenRequired.value = false
   return true
+}
+
+// replaceRejected handles a token the service refused, and reports whether
+// another one is available to repeat the request with. An injected token is
+// refreshed by reloading the page, so only an entered one (which stops working
+// when it is regenerated) is dropped and asked for again.
+function replaceRejected(sent: string | null): boolean {
+  if (!sent || !_entered) return false
+  // Answer to an older request: the token has been replaced or dropped since.
+  if (_token !== sent) return _token !== null
+  const stored = storedToken()
+  if (stored && stored !== sent) {
+    _token = stored // entered in another tab
+    return true
+  }
+  if (stored) storeToken(null)
+  _token = null
+  tokenRequired.value = true
+  return false
 }
 
 export function getErrorMessage(error: unknown): string {
@@ -185,6 +208,7 @@ export async function initAuth(): Promise<void> {
     }
     if (res.status === 403) {
       _token = storedToken()
+      _entered = true
       tokenRequired.value = !_token
     }
   } catch {
@@ -208,21 +232,25 @@ export function openTrafficStream(): WebSocket {
 const seg = (name: string) => encodeURIComponent(name)
 
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers = new Headers()
-  if (body !== undefined) headers.set('Content-Type', 'application/json')
-  if (_token) headers.set('Authorization', 'Bearer ' + _token)
+  const send = (token: string | null) => {
+    const headers = new Headers()
+    if (body !== undefined) headers.set('Content-Type', 'application/json')
+    if (token) headers.set('Authorization', 'Bearer ' + token)
+    return fetch(BASE + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  }
 
-  const res = await fetch(BASE + path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  // An entered token that stopped working (e.g. it was regenerated) is asked
-  // for again; an injected one is refreshed by reloading the page.
-  if (res.status === 401 && _token && _token === storedToken()) {
-    _token = null
-    storeToken(null)
-    tokenRequired.value = true
+  // The token may change while a request is under way, so remember which one it
+  // was sent with. A 401 means nothing was done: repeating once is safe.
+  let sent = _token
+  let res = await send(sent)
+  if (res.status === 401 && replaceRejected(sent)) {
+    sent = _token
+    res = await send(sent)
+    if (res.status === 401) replaceRejected(sent)
   }
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText)
