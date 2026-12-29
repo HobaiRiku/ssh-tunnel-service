@@ -321,11 +321,7 @@ func (r *Registry) UpdateRemote(name string, update config.Remote) error {
 		unblocked := r.unblockTunnelsLocked(update)
 		mgr := r.manager
 		r.mu.Unlock()
-		for _, tunnel := range unblocked {
-			if mgr != nil {
-				_ = mgr.Start(tunnel)
-			}
-		}
+		r.startUnblocked(mgr, unblocked)
 		return r.restartRunningTunnels(restartNames, fmt.Sprintf("remote %s updated", update.Name))
 	}
 	r.mu.Unlock()
@@ -346,6 +342,21 @@ func (r *Registry) unblockTunnelsLocked(remote config.Remote) []string {
 		}
 	}
 	return start
+}
+
+// startUnblocked launches tunnels returned by unblockTunnelsLocked. The lock has
+// been released since, so each one is looked up again: it may have been removed
+// or had auto_start turned off in the meantime.
+func (r *Registry) startUnblocked(mgr *Manager, names []string) {
+	if mgr == nil {
+		return
+	}
+	for _, name := range names {
+		if ts, err := r.GetTunnel(name); err != nil || !ts.AutoStart {
+			continue
+		}
+		_ = mgr.Start(name)
+	}
 }
 
 func (r *Registry) DeleteRemote(name string) error {
@@ -474,15 +485,39 @@ func (r *Registry) UpdateTunnel(name string, update config.Tunnel) error {
 		}
 		// Carry the traffic meter across a rename so counters do not reset.
 		r.runtime.RenameTraffic(name, update.Name)
-		if r.runtime.LastFailure(name).Kind == FailureNotAllowed {
-			r.runtime.SetStopped(name)
-		}
+		r.refreshNotAllowedLocked(name, update)
 		mgr := r.manager
 		r.mu.Unlock()
 		return applyTunnelState(mgr, name, update, wasRunning, fmt.Sprintf("tunnel %s updated", update.Name))
 	}
 	r.mu.Unlock()
 	return fmt.Errorf("tunnel %q: %w", name, ErrNotFound)
+}
+
+// refreshNotAllowedLocked re-evaluates the "not allowed" failure of a tunnel
+// after an update. The cause may be its remote rather than the tunnel itself, so
+// it is only cleared once both pass; a rename takes it along.
+func (r *Registry) refreshNotAllowedLocked(oldName string, update config.Tunnel) {
+	if r.runtime.LastFailure(oldName).Kind != FailureNotAllowed {
+		return
+	}
+	err := r.checkLaunchLocked(update)
+	if err == nil || update.Name != oldName {
+		r.runtime.SetStopped(oldName)
+	}
+	if err != nil {
+		r.runtime.SetFailure(update.Name, Failure{Kind: FailureNotAllowed, Message: err.Error()})
+	}
+}
+
+// checkLaunchLocked is checkLaunch against the tunnel's current remote.
+func (r *Registry) checkLaunchLocked(t config.Tunnel) error {
+	for _, remote := range r.cfg.Remotes {
+		if remote.Name == t.Remote {
+			return checkLaunch(t, remote)
+		}
+	}
+	return fmt.Errorf("remote %q: %w", t.Remote, ErrNotFound)
 }
 
 // applyTunnelState reconciles the running ssh process with a tunnel definition

@@ -105,6 +105,35 @@ func TestDisallowedTunnelFailsAlone(t *testing.T) {
 	if err := reg.AddRemote(config.Remote{Name: "new", Host: "h", Port: 22, User: "u"}); err != nil {
 		t.Errorf("AddRemote: %v", err)
 	}
+	// Editing the tunnel does not help while its remote is what is refused, and
+	// neither does renaming it.
+	edited := status("odd-remote").Tunnel
+	edited.AutoStart, edited.Description = false, "edited"
+	for _, name := range []string{"odd-remote", "odd-renamed", "odd-remote"} {
+		old := edited.Name
+		edited.Name = name
+		if err := reg.UpdateTunnel(old, edited); err != nil {
+			t.Fatal(err)
+		}
+		if got := status(name); got.State != StateError || got.ErrorKind != FailureNotAllowed || !strings.Contains(got.Error, "odd") {
+			t.Errorf("edited %s = %q/%q/%q, want it to stay not_allowed", name, got.State, got.ErrorKind, got.Error)
+		}
+		if name != old && rt.LastFailure(old).Kind != "" {
+			t.Errorf("failure still recorded under the old name %q", old)
+		}
+	}
+	// Moving it to an acceptable remote does.
+	edited.Remote = "ok"
+	if err := reg.UpdateTunnel(edited.Name, edited); err != nil {
+		t.Fatal(err)
+	}
+	if got := status("odd-remote"); got.State != StateStopped || got.ErrorKind != "" {
+		t.Errorf("tunnel moved to another remote = %q/%q, want stopped", got.State, got.ErrorKind)
+	}
+	edited.Remote, edited.AutoStart = "odd", true
+	if err := reg.UpdateTunnel(edited.Name, edited); err == nil {
+		t.Error("auto_start tunnel on a refused remote started")
+	}
 	// Dropping the option, or correcting the remote, repairs the tunnel.
 	fixed := status("refused-manual").Tunnel
 	fixed.SSHOptions = nil
@@ -119,5 +148,50 @@ func TestDisallowedTunnelFailsAlone(t *testing.T) {
 	}
 	if got := status("odd-remote"); got.State != StateRunning {
 		t.Errorf("tunnel of the repaired remote = %q (%s), want running", got.State, got.Error)
+	}
+}
+
+// Between correcting a remote and starting its tunnels the definitions may have
+// changed; only tunnels that still exist and still auto-start are launched.
+func TestStartUnblockedChecksCurrentDefinition(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake ssh shell script is POSIX-only")
+	}
+	home, binDir := t.TempDir(), t.TempDir()
+	script := "#!/bin/sh\ntrap 'exit 0' TERM\nwhile true; do sleep 0.05; done\n"
+	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	cfg := &config.Config{
+		App:     config.AppConfig{SSHHostKeyPolicy: config.SSHHostKeyPolicyInsecure},
+		Remotes: []config.Remote{{Name: "r", Host: "h", Port: 22, User: "u"}},
+	}
+	for _, name := range []string{"kept", "switched-off", "removed"} {
+		cfg.Tunnels = append(cfg.Tunnels, config.Tunnel{Name: name, Remote: "r", Direction: config.DirectionLocal,
+			BindAddress: "127.0.0.1", BindPort: freePort(t), TargetHost: "db", TargetPort: 5432, AutoStart: true})
+	}
+	rt := NewRuntime()
+	reg := New(cfg, paths.Paths{Home: home}, rt)
+	mgr := NewManager(context.Background(), reg, rt, discardLogger, false)
+	reg.SetManager(mgr)
+	defer mgr.Shutdown()
+
+	snapshot := []string{"kept", "switched-off", "removed"}
+	off := cfg.Tunnels[1]
+	off.AutoStart = false
+	if err := reg.UpdateTunnel(off.Name, off); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.DeleteTunnel("removed"); err != nil {
+		t.Fatal(err)
+	}
+	reg.startUnblocked(mgr, snapshot)
+
+	for name, want := range map[string]TunnelState{"kept": StateRunning, "switched-off": StateStopped, "removed": StateStopped} {
+		if state, _, _ := rt.Get(name); state != want {
+			t.Errorf("%s is %q, want %q", name, state, want)
+		}
 	}
 }
