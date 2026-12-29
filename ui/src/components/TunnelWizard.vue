@@ -412,5 +412,7 @@ async function create() {
 @media (max-width: 640px) {
   .choices { grid-template-columns: 1fr; }
   .step-label { display: none; }
+  .footer { flex-wrap: wrap; }
+  .footer-right { margin-left: auto; }
 }
 </style>

@@ -57,7 +57,8 @@ const tone = computed(() => {
 
 const statusText = computed(() => {
   const tun = props.tunnel
-  if (tun.state === 'error') return tun.auto_start ? t('overview.statusRetrying') : t('overview.statusError')
+  // A refused definition is not retried until it is changed.
+  if (tun.state === 'error') return tun.auto_start && tun.error_kind !== 'not_allowed' ? t('overview.statusRetrying') : t('overview.statusError')
   if (tun.state === 'stopped') return t('overview.statusStopped')
   return tun.auto_start ? t('overview.statusKeptAlive') : t('overview.statusRunning')
 })

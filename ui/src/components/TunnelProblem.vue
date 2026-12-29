@@ -54,7 +54,9 @@ const view = computed<{ title: string; body: string; fix: Fix; details: string }
   if (!entry) return { title: t('problem.genericTitle'), body: props.tunnel.error, fix: 'none', details: '' }
   // An auth failure with no managed key means ssh used the machine's own
   // identities; the fix is to bind a managed key rather than authorize one.
-  const fix: Fix = entry.fix === 'authorize' && !props.tunnel.error_key ? 'bindKey' : entry.fix
+  // A refused setting can also sit on the server the tunnel uses.
+  const onServer = kind.value === 'not_allowed' && props.tunnel.error.startsWith('remote ')
+  const fix: Fix = onServer ? 'editServer' : entry.fix === 'authorize' && !props.tunnel.error_key ? 'bindKey' : entry.fix
   // The raw error is only worth showing where it names the culprit (which
   // address, which setting); elsewhere the explanation already covers it.
   const details = kind.value === 'port_unavailable' || kind.value === 'not_allowed' ? props.tunnel.error : ''
