@@ -180,12 +180,24 @@ Servers, keys and tunnels are managed through the web UI or the CLI. Do not edit
 
 The directory holds `config.yaml`, the API `token`, `known_hosts`, `keys/`, `logs/` and `data/traffic.json`. `--home <path>` or `SSH_TUNNEL_HOME` selects another one.
 
-A few settings exist only in the `app:` section of `config.yaml`. Stop the service, edit, start it again:
+A few settings exist only in the `app:` section of `config.yaml`. Stop the service, edit, start it again. Before editing, `config path` prints the file that will open; check that it is in the right directory from the table above.
+
+System service:
 
 ```bash
 ssh-tunnel stop
-sudo ssh-tunnel config edit     # user service: without sudo
+sudo ssh-tunnel config path
+sudo ssh-tunnel config edit
 ssh-tunnel start
+```
+
+User service. Naming the directory makes sure a system service on the same machine is not picked instead:
+
+```bash
+ssh-tunnel stop --user
+ssh-tunnel --home ~/.ssh-tunnel-service config path
+ssh-tunnel --home ~/.ssh-tunnel-service config edit
+ssh-tunnel start --user
 ```
 
 | Setting | Meaning | Default |
@@ -200,6 +212,7 @@ ssh-tunnel start
 
 - **Access.** The web UI and API listen on this machine only. Every API call needs the token, which the CLI and a browser opened at `localhost` or `127.0.0.1` on the same machine get by themselves. Anyone who can log in to the machine can therefore manage the tunnels.
 - **Opening it from another device.** Set `http_listen` to `0.0.0.0:2222` or a LAN address. A browser on another device asks for the token once; copy it from the `token` file in the data directory. Traffic is plain HTTP, so do this only on a network you trust, or put an HTTPS reverse proxy with its own login in front.
+- **Reverse proxies.** A browser that comes through a proxy is asked for the token as well, even if the proxy runs on this machine. The service recognises a proxy by a public host name or by headers such as `X-Forwarded-For`. One that sends a local `Host` and none of these headers looks like a local browser, and its visitors get in without the token. So always give the proxy its own login; HTTP Basic does not work for this, because the web UI needs the `Authorization` header for the token.
 - **Host names.** The service answers to `localhost`, IP addresses and the host in `http_listen`. Add other names, such as `nas.local` or a proxy's public name, to `allowed_hosts`.
 - **Keys.** Private keys are stored readable by the service's account only, and are never shown again.
 - **Extra ssh options.** `ssh_options` accepts common connection, algorithm and forwarding options such as `ConnectTimeout`. Others are refused, and only the tunnel that uses them fails. [List of accepted options](docs/api.md#ssh_options)
@@ -212,7 +225,6 @@ ssh-tunnel start
 | --- | --- |
 | The key was rejected | Add the key from `ssh-tunnel key pub <name>` to the server's `authorized_keys`, or choose another key for the server |
 | It works with `ssh`, but not here | The system service does not use your own keys. See [System or user service](#system-or-user-service) |
-- **Reverse proxies.** A browser that comes through a proxy is asked for the token as well, even if the proxy runs on this machine. The service recognises a proxy by a public host name or by headers such as `X-Forwarded-For`. One that sends a local `Host` and none of these headers looks like a local browser, and its visitors get in without the token. So always give the proxy its own login; HTTP Basic does not work for this, because the web UI needs the `Authorization` header for the token.
 | The server only accepts passwords | Set up a key login on the server |
 | The server's identity changed | Find out why first. If it was reinstalled, remove its line from the file printed by `sudo ssh-tunnel config known-hosts-path` |
 | The port is not available | Something else uses it; choose another `--bind-port` |

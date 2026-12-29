@@ -180,12 +180,24 @@ ssh-tunnel tunnel update prod-pg --direct
 
 目录中有 `config.yaml`、API 令牌 `token`、`known_hosts`、`keys/`、`logs/` 和 `data/traffic.json`。用 `--home <路径>` 或 `SSH_TUNNEL_HOME` 可以指定其他目录。
 
-少数设置只能在 `config.yaml` 的 `app:` 部分修改。请先停止服务，改完再启动：
+少数设置只能在 `config.yaml` 的 `app:` 部分修改。请先停止服务，改完再启动。编辑前先用 `config path` 查看将要打开的文件，确认它在上表中对应的目录里。
+
+系统服务：
 
 ```bash
 ssh-tunnel stop
-sudo ssh-tunnel config edit     # 用户服务不加 sudo
+sudo ssh-tunnel config path
+sudo ssh-tunnel config edit
 ssh-tunnel start
+```
+
+用户服务。这里写明目录，以免同一台机器上还有系统服务时改错文件：
+
+```bash
+ssh-tunnel stop --user
+ssh-tunnel --home ~/.ssh-tunnel-service config path
+ssh-tunnel --home ~/.ssh-tunnel-service config edit
+ssh-tunnel start --user
 ```
 
 | 设置 | 含义 | 默认值 |
@@ -200,6 +212,7 @@ ssh-tunnel start
 
 - **访问范围。** 网页和 API 默认只监听本机。每次调用 API 都需要令牌，命令行，以及在同一台机器上用 `localhost` 或 `127.0.0.1` 打开的网页，会自动获取。因此，能登录这台机器的人都能管理隧道。
 - **从其他设备打开。** 把 `http_listen` 设为 `0.0.0.0:2222` 或局域网地址。其他设备上的浏览器会要求输入一次令牌，令牌在数据目录的 `token` 文件中。传输使用未加密的 HTTP，所以只应在可信的网络中这样做，或者在前面加一个带登录验证的 HTTPS 反向代理。
+- **反向代理。** 经过代理打开网页的浏览器同样需要输入令牌，代理和服务在同一台机器上也一样。服务通过公开域名或 `X-Forwarded-For` 之类的请求头识别代理。如果代理把 `Host` 改成本机地址，又不加这些请求头，服务会把它当成本机浏览器，访问者不需要令牌就能进入。因此，代理必须自带登录验证。不能用 HTTP Basic，因为网页要用 `Authorization` 请求头传递令牌。
 - **主机名。** 服务接受 `localhost`、IP 地址和 `http_listen` 中的主机名。其他名称，例如 `nas.local` 或反向代理的公开域名，需要加到 `allowed_hosts`。
 - **密钥。** 私钥保存后只有运行服务的账号能读取，也不会再次显示。
 - **额外的 ssh 选项。** `ssh_options` 接受常用的连接、算法和转发选项，例如 `ConnectTimeout`。其他选项会被拒绝，而且只影响使用它的那条隧道。[可用选项](docs/api.md#ssh_options)（英文）
@@ -212,7 +225,6 @@ ssh-tunnel start
 | --- | --- |
 | 密钥被拒绝 | 把 `ssh-tunnel key pub <名称>` 输出的公钥加到服务器的 `authorized_keys`，或者为服务器换一个密钥 |
 | 直接用 `ssh` 能连，这里不行 | 系统服务不会使用你自己的密钥，见[系统服务还是用户服务](#系统服务还是用户服务) |
-- **反向代理。** 经过代理打开网页的浏览器同样需要输入令牌，代理和服务在同一台机器上也一样。服务通过公开域名或 `X-Forwarded-For` 之类的请求头识别代理。如果代理把 `Host` 改成本机地址，又不加这些请求头，服务会把它当成本机浏览器，访问者不需要令牌就能进入。因此，代理必须自带登录验证。不能用 HTTP Basic，因为网页要用 `Authorization` 请求头传递令牌。
 | 服务器只接受密码 | 在服务器上配置密钥登录 |
 | 服务器的身份变了 | 先弄清原因。如果确实重装过，从 `sudo ssh-tunnel config known-hosts-path` 给出的文件中删掉对应的行 |
 | 端口不可用 | 端口已被其他程序占用，换一个 `--bind-port` |
