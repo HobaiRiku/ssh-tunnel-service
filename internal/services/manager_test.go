@@ -91,16 +91,17 @@ func TestDiagnoseSSHFailure(t *testing.T) {
 
 func TestClassifySSHFailureKinds(t *testing.T) {
 	cases := map[string]FailureKind{
-		"Host key verification failed.":                                FailureHostKeyUnknown,
-		"WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!":             FailureHostKeyChanged,
-		"u@h: Permission denied (publickey,password).":                 FailurePasswordOnly,
-		"u@h: Permission denied (publickey).":                          FailureAuth,
-		"ssh: Could not resolve hostname h: Name or service not known": FailureDNS,
-		"ssh: connect to host h port 22: Connection refused":           FailureRefused,
-		"ssh: connect to host h port 22: No route to host":             FailureNetwork,
-		"Error: remote port forwarding failed for listen port 8080":    FailurePortUnavailable,
-		"bind [127.0.0.1]:15432: Address already in use":               FailurePortUnavailable,
-		"something nobody has seen before":                             "",
+		"Host key verification failed.":                                                       FailureHostKeyUnknown,
+		"WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!":                                    FailureHostKeyChanged,
+		"@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.": FailureHostKeyChanged,
+		"u@h: Permission denied (publickey,password).":                                        FailurePasswordOnly,
+		"u@h: Permission denied (publickey).":                                                 FailureAuth,
+		"ssh: Could not resolve hostname h: Name or service not known":                        FailureDNS,
+		"ssh: connect to host h port 22: Connection refused":                                  FailureRefused,
+		"ssh: connect to host h port 22: No route to host":                                    FailureNetwork,
+		"Error: remote port forwarding failed for listen port 8080":                           FailurePortUnavailable,
+		"bind [127.0.0.1]:15432: Address already in use":                                      FailurePortUnavailable,
+		"something nobody has seen before":                                                    "",
 	}
 	for stderr, want := range cases {
 		if got, _ := classifySSHFailure(stderr); got != want {

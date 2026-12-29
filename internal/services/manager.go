@@ -44,15 +44,16 @@ type managedProc struct {
 // unexpectedly the manager reconnects with exponential backoff until the tunnel
 // is stopped or removed.
 type Manager struct {
-	mu       sync.Mutex
-	procs    map[string]*managedProc
-	desired  map[string]bool        // name -> should be running (supervised)
-	attempts map[string]int         // name -> consecutive reconnect attempts
-	timers   map[string]*time.Timer // name -> pending reconnect timer
-	baseCtx  context.Context
-	rt       *Runtime
-	reg      *Registry
-	logger   *slog.Logger
+	mu           sync.Mutex
+	knownHostsMu sync.Mutex // serialises prepareKnownHosts
+	procs        map[string]*managedProc
+	desired      map[string]bool        // name -> should be running (supervised)
+	attempts     map[string]int         // name -> consecutive reconnect attempts
+	timers       map[string]*time.Timer // name -> pending reconnect timer
+	baseCtx      context.Context
+	rt           *Runtime
+	reg          *Registry
+	logger       *slog.Logger
 	// systemService is true when running as a system service. It selects the
 	// key-injection policy for tunnels whose remote binds no explicit key:
 	// system services fall back to app.system_default_key, while per-user
@@ -93,7 +94,7 @@ func (m *Manager) Start(name string) error {
 		return fmt.Errorf("start tunnel %s: %w", name, err)
 	}
 	if appCfg.SSHHostKeyPolicy != config.SSHHostKeyPolicyInsecure {
-		if err := ensureKnownHostsFile(appCfg.SSHKnownHosts, 0o600); err != nil {
+		if err := m.prepareKnownHosts(appCfg.SSHKnownHosts); err != nil {
 			m.rt.SetError(name, err.Error())
 			return err
 		}
@@ -487,7 +488,7 @@ func sshHostKeyArgs(appCfg config.AppConfig) []string {
 	case config.SSHHostKeyPolicyStrict:
 		return []string{
 			"-o", "StrictHostKeyChecking=yes",
-			"-o", "UserKnownHostsFile=" + appCfg.SSHKnownHosts,
+			"-o", "UserKnownHostsFile=" + sshPathValue(appCfg.SSHKnownHosts),
 		}
 	case config.SSHHostKeyPolicyInsecure:
 		return []string{
@@ -497,9 +498,19 @@ func sshHostKeyArgs(appCfg config.AppConfig) []string {
 	default:
 		return []string{
 			"-o", "StrictHostKeyChecking=accept-new",
-			"-o", "UserKnownHostsFile=" + appCfg.SSHKnownHosts,
+			"-o", "UserKnownHostsFile=" + sshPathValue(appCfg.SSHKnownHosts),
 		}
 	}
+}
+
+// prepareKnownHosts makes the managed known_hosts file ready for ssh.
+func (m *Manager) prepareKnownHosts(path string) error {
+	m.knownHostsMu.Lock()
+	defer m.knownHostsMu.Unlock()
+	if err := ensureKnownHostsFile(path, 0o600); err != nil {
+		return err
+	}
+	return importMisplacedKnownHosts(path, m.logger)
 }
 
 func ensureKnownHostsFile(path string, mode os.FileMode) error {
@@ -559,10 +570,12 @@ func containsAny(subs ...string) func(string) bool {
 }
 
 var failureRules = []failureRule{
-	{FailureHostKeyUnknown, containsAny("host key verification failed"),
-		"host key verification failed; trust the remote host key or adjust app.ssh_host_key_policy"},
+	// ssh ends a changed-key report with "Host key verification failed." too, so
+	// the specific rule comes first.
 	{FailureHostKeyChanged, containsAny("remote host identification has changed", "offending", "man-in-the-middle"),
 		"remote host key changed; inspect the server and refresh the configured known_hosts file"},
+	{FailureHostKeyUnknown, containsAny("host key verification failed"),
+		"host key verification failed; trust the remote host key or adjust app.ssh_host_key_policy"},
 	{FailurePasswordOnly, func(lower string) bool {
 		return strings.Contains(lower, "permission denied") &&
 			(strings.Contains(lower, "password") || strings.Contains(lower, "keyboard-interactive"))
