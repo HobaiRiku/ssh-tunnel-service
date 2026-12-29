@@ -34,6 +34,7 @@ import { useRemotesStore } from '@/stores/remotes'
 import { useTunnelsStore } from '@/stores/tunnels'
 import { useTrafficStore } from '@/stores/traffic'
 import { formatRate } from '@/format'
+import { useNarrow } from '@/useNarrow'
 import { useTunnelText, type TunnelCardAction } from '@/tunnelText'
 
 const tunnelStore = useTunnelsStore()
@@ -72,6 +73,11 @@ function loadViewMode(): ViewMode {
   return 'overview'
 }
 
+// Phones only get the overview. The stored preference is left alone, so the
+// chosen view is back as soon as there is room for it again.
+const narrow = useNarrow()
+const activeView = computed<ViewMode>(() => (narrow.value ? 'overview' : viewMode.value))
+
 // Tunnels with a start/stop in flight, so their card switch shows a spinner.
 const busy = ref(new Set<string>())
 const selectedTunnelName = ref<string | null>(null)
@@ -80,6 +86,10 @@ const checkedRowKeys = ref<DataTableRowKey[]>([])
 // Combined "host:port" inputs (item: simplify listen/target entry).
 const bindInput = ref('')
 const targetInput = ref('')
+// Extra ssh arguments, one per line. Only tunnels that already carry some show
+// the field, so a refused one can be corrected or cleared here.
+const sshOptionsInput = ref('')
+const hasSSHOptions = ref(false)
 
 const submitted = ref(false)
 const errors = reactive({ name: '', remote: '', bind: '', target: '' })
@@ -150,6 +160,8 @@ const selectedDirection = computed(() => directionMeta.value[form.value.directio
 const stateType: { [state in TunnelStatus['state']]: 'success' | 'default' | 'error' } = { running: 'success', stopped: 'default', error: 'error' }
 
 function syncEndpointInputs() {
+  sshOptionsInput.value = form.value.ssh_options.join('\n')
+  hasSSHOptions.value = form.value.ssh_options.length > 0
   bindInput.value = formatEndpoint(form.value.bind_address, form.value.bind_port)
   targetInput.value = formatEndpoint(form.value.target_host, form.value.target_port)
 }
@@ -201,30 +213,31 @@ function resetForm() {
 // New tunnels start in the guided wizard; "Advanced" falls back to the full form.
 function openAdd() {
   wizardRemote.value = ''
-  if (viewMode.value === 'topology') {
+  if (activeView.value === 'topology') {
     const active = topologyViewState.remoteId
     if (active && remoteStore.remotes.some((r) => r.name === active)) wizardRemote.value = active
   }
   showWizard.value = true
 }
 
-function openAdvancedFromWizard() {
+function openAdvancedFromWizard(draft?: Tunnel) {
   showWizard.value = false
-  void openAddForm()
+  void openAddForm(draft)
 }
 
 async function onWizardCreated(name: string) {
-  if (viewMode.value !== 'overview') return
+  if (activeView.value !== 'overview') return
   await nextTick()
   await overviewRef.value?.focusTunnel(name)
 }
 
-async function openAddForm() {
+async function openAddForm(draft?: Tunnel) {
   showModal.value = false
   editingName.value = null
   resetForm()
+  if (draft) form.value = toTunnelForm(draft)
   // On a specific topology remote tab, pre-fill that remote (item 11).
-  if (viewMode.value === 'topology') {
+  if (!form.value.remote && activeView.value === 'topology') {
     const active = topologyViewState.remoteId
     if (active && remoteStore.remotes.some((r) => r.name === active)) {
       form.value.remote = active
@@ -234,6 +247,7 @@ async function openAddForm() {
   if (!form.value.remote && remoteStore.remotes.length === 1) {
     form.value.remote = remoteStore.remotes[0].name
   }
+  syncEndpointInputs()
   await nextTick()
   showModal.value = true
 }
@@ -259,6 +273,7 @@ async function submitForm() {
     message.error(t('validation.fixErrors'))
     return
   }
+  form.value.ssh_options = sshOptionsInput.value.split('\n').map((line) => line.trim()).filter(Boolean)
   try {
     if (editingName.value) {
       await tunnelStore.updateTunnel(editingName.value, form.value)
@@ -488,7 +503,7 @@ onUnmounted(() => {
     <div class="page-toolbar">
       <span class="page-title">{{ t('tunnels.title') }}</span>
       <n-space align="center">
-        <n-button-group>
+        <n-button-group v-if="!narrow">
           <n-button :type="viewMode === 'overview' ? 'primary' : 'default'" @click="viewMode = 'overview'">{{ t('common.overview') }}</n-button>
           <n-button :type="viewMode === 'topology' ? 'primary' : 'default'" @click="viewMode = 'topology'">{{ t('common.topology') }}</n-button>
           <n-button :type="viewMode === 'table' ? 'primary' : 'default'" @click="viewMode = 'table'">{{ t('common.table') }}</n-button>
@@ -500,7 +515,7 @@ onUnmounted(() => {
 
     <div class="page-body">
       <n-alert v-if="tunnelStore.error" type="error" :title="tunnelStore.error" style="margin-bottom:16px" />
-      <div v-if="viewMode === 'table' && selectedNames.length > 0" class="batch-bar">
+      <div v-if="activeView === 'table' && selectedNames.length > 0" class="batch-bar">
         <span class="batch-count">{{ t('common.selectedCount', { n: selectedNames.length }) }}</span>
         <n-space :size="8">
           <n-button size="small" type="success" @click="batchStart">{{ t('common.start') }}</n-button>
@@ -513,7 +528,7 @@ onUnmounted(() => {
         </n-space>
       </div>
       <TunnelOverview
-        v-if="viewMode === 'overview'"
+        v-if="activeView === 'overview'"
         :tunnels="tunnelStore.tunnels"
         :remotes="remoteStore.remotes"
         :loading="tunnelStore.loading || remoteStore.loading"
@@ -525,7 +540,7 @@ onUnmounted(() => {
       />
       <n-card v-else :bordered="false" class="content-card">
         <TunnelTopologyView
-          v-if="viewMode === 'topology'"
+          v-if="activeView === 'topology'"
           :tunnels="tunnelStore.tunnels"
           :remotes="remoteStore.remotes"
           :loading="tunnelStore.loading || remoteStore.loading"
@@ -554,7 +569,7 @@ onUnmounted(() => {
     />
 
     <n-modal v-model:show="showModal" :title="editingName ? t('tunnels.editTitle') : t('tunnels.addTitle')" preset="dialog" style="width:680px;max-width:calc(100vw - 32px)">
-      <n-form label-placement="left" label-width="120" style="margin-top:8px">
+      <n-form :label-placement="narrow ? 'top' : 'left'" :label-width="narrow ? undefined : 120" style="margin-top:8px">
         <n-form-item :label="t('tunnels.fields.name')" :validation-status="status('name')" :feedback="feedback('name')">
           <n-input v-model:value="form.name" placeholder="e.g. db-forward" />
         </n-form-item>
@@ -588,7 +603,7 @@ onUnmounted(() => {
             </label>
           </div>
         </n-form-item>
-        <n-form-item label=" " :show-feedback="false" class="direction-help-item">
+        <n-form-item label=" " :show-label="!narrow" :show-feedback="false" class="direction-help-item">
           <div class="direction-help">
             <div class="direction-help-row">
               <span class="direction-help-tag">{{ selectedDirection.bindLabel }}</span>
@@ -620,6 +635,12 @@ onUnmounted(() => {
         </n-form-item>
         <n-form-item :label="t('tunnels.fields.description')">
           <n-input v-model:value="form.description" type="textarea" :rows="2" />
+        </n-form-item>
+        <n-form-item v-if="hasSSHOptions" :label="t('tunnels.fields.sshOptions')">
+          <n-space vertical :size="2" style="width:100%">
+            <n-input v-model:value="sshOptionsInput" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }" />
+            <n-text depth="3" style="font-size:12px">{{ t('tunnels.sshOptionsHint') }}</n-text>
+          </n-space>
         </n-form-item>
       </n-form>
       <template #action>
@@ -766,4 +787,10 @@ onUnmounted(() => {
 .direction-help-row { display: flex; gap: 8px; align-items: flex-start; }
 .direction-help-tag { min-width: 48px; display: inline-flex; justify-content: center; padding: 2px 8px; border-radius: 999px; background: var(--color-tag-blue-bg); color: var(--color-tag-blue-text); font-size: 11px; font-weight: 600; }
 .direction-help-tag--target { background: var(--color-tag-purple-bg); color: var(--color-tag-purple-text); }
+
+/* After the base rules above, which would otherwise win. */
+@media (max-width: 640px) {
+  .direction-cards { grid-template-columns: minmax(0, 1fr); }
+  .direction-help-row { flex-direction: column; gap: 4px; }
+}
 </style>

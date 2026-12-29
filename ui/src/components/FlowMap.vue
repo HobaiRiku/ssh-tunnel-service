@@ -77,6 +77,34 @@ function dots(rate: number): { dur: number; count: number } | null {
   return { count: level, dur: 2.8 - level * 0.4 }
 }
 
+// SVG text neither wraps nor clips, so long names are shortened to the space
+// they have (the full text stays in the tooltip). Widths are estimated: CJK
+// glyphs are one em wide, Latin ones about 0.62 em in the fonts used here.
+function textWidth(text: string, fontSize: number): number {
+  return [...text].reduce((sum, ch) => sum + (ch > '\u2e7f' ? 1 : 0.62), 0) * fontSize
+}
+function fit(text: string, maxWidth: number, fontSize: number): string {
+  if (textWidth(text, fontSize) <= maxWidth) return text
+  const chars = [...text]
+  while (chars.length > 0 && textWidth(`${chars.join('')}…`, fontSize) > maxWidth) chars.pop()
+  return chars.length > 0 ? `${chars.join('')}…` : ''
+}
+
+// The left end of a lane is this machine, the right end the server. For -R the
+// service is on the left and the listening address on the server's side.
+function routeText(tunnel: TunnelStatus): string {
+  const bind = `${tunnel.bind_address}:${tunnel.bind_port}`
+  const target = `${tunnel.target_host}:${tunnel.target_port}`
+  return tunnel.direction === '-L' ? `${bind} → ${target}` : `${target} ← ${bind}`
+}
+
+function laneText(l: Lane): { name: string; route: string } {
+  const room = l.x2 - l.x1 - 14 - 12 - 14 - textWidth(statusLabel(l), 11)
+  const name = fit(l.tunnel.name, room, 12)
+  const left = room - textWidth(name, 12) - 10
+  return { name, route: left > 60 ? fit(routeText(l.tunnel), left, 11) : '' }
+}
+
 const stoppedCount = computed(() => props.tunnels.filter((x) => x.state === 'stopped').length)
 const running = computed(() => props.tunnels.filter((x) => x.state === 'running'))
 const visible = computed(() => props.tunnels.filter((x) => prefs.value.showStopped || x.state !== 'stopped'))
@@ -166,8 +194,8 @@ function statusLabel(l: Lane): string {
         <!-- servers -->
         <g v-for="srv in layout.servers" :key="srv.name">
           <rect class="col" :x="layout.x2" :y="srv.y" :width="RIGHT_W" :height="srv.h" rx="10" />
-          <text class="col-title" :x="layout.x2 + 12" :y="srv.y + 20">{{ srv.name }}</text>
-          <text v-if="srv.h >= LANE * 1.5" class="col-sub" :x="layout.x2 + 12" :y="srv.y + 35">{{ srv.host }}</text>
+          <text class="col-title" :x="layout.x2 + 12" :y="srv.y + 20">{{ fit(srv.name, RIGHT_W - 24, 12.5) }}<title>{{ srv.name }}</title></text>
+          <text v-if="srv.h >= LANE * 1.5" class="col-sub" :x="layout.x2 + 12" :y="srv.y + 35">{{ fit(srv.host, RIGHT_W - 24, 10.5) }}<title>{{ srv.host }}</title></text>
         </g>
 
         <!-- lanes -->
@@ -186,7 +214,7 @@ function statusLabel(l: Lane): string {
           <path :id="l.id" class="track" :d="`M${l.x1},${l.y + 6} H${l.x2}`" />
           <circle class="port" :cx="l.x1" :cy="l.y + 6" r="3" />
           <circle class="port" :cx="l.x2" :cy="l.y + 6" r="3" />
-          <text class="name" :x="l.x1 + 14" :y="l.y - 2">{{ l.tunnel.name }}<tspan class="route" dx="10">{{ l.tunnel.bind_address }}:{{ l.tunnel.bind_port }} → {{ l.tunnel.target_host }}:{{ l.tunnel.target_port }}</tspan></text>
+          <text class="name" :x="l.x1 + 14" :y="l.y - 2">{{ laneText(l).name }}<tspan class="route" dx="10">{{ laneText(l).route }}</tspan><title>{{ l.tunnel.name }} · {{ routeText(l.tunnel) }}</title></text>
           <text class="status" :x="l.x2 - 12" :y="l.y - 2" text-anchor="end">{{ statusLabel(l) }}</text>
           <template v-if="l.down">
             <circle v-for="k in l.down.count" :key="`d${k}`" r="3" class="dot" :cy="0">

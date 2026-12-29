@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { NConfigProvider, NDialogProvider, NMessageProvider, NSelect, darkTheme, useOsTheme } from 'naive-ui'
+import { NConfigProvider, NDialogProvider, NMessageProvider, NSelect, darkTheme, dateZhCN, useOsTheme, zhCN } from 'naive-ui'
 import type { GlobalThemeOverrides } from 'naive-ui'
 import { RouterLink, useRoute } from 'vue-router'
-import { computed, onBeforeUnmount, onMounted, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, watch, watchEffect } from 'vue'
 import { useI18n, type Locale } from '@/i18n'
+import { tokenRequired } from '@/api/client'
 import InstanceBadge from '@/components/InstanceBadge.vue'
+import TokenGate from '@/components/TokenGate.vue'
 import TrafficPill from '@/components/TrafficPill.vue'
 import { useTrafficStore } from '@/stores/traffic'
 
@@ -41,7 +43,7 @@ const themeOverrides = computed<GlobalThemeOverrides>(() => {
   }
 })
 
-onMounted(() => traffic.connect())
+watch(tokenRequired, (required) => (required ? traffic.disconnect() : traffic.connect()), { immediate: true })
 onBeforeUnmount(() => traffic.disconnect())
 
 // Custom (non-naive-ui) elements read theme colors from CSS variables toggled
@@ -49,6 +51,13 @@ onBeforeUnmount(() => traffic.disconnect())
 // teleported content (modals, popovers) that lives outside .app-shell.
 watchEffect(() => {
   document.documentElement.classList.toggle('dark', isDark.value)
+})
+
+// naive-ui ships English texts by default; null keeps them.
+const uiLocale = computed(() => locale.value === 'zh-CN' ? zhCN : null)
+const uiDateLocale = computed(() => locale.value === 'zh-CN' ? dateZhCN : null)
+watchEffect(() => {
+  document.documentElement.lang = locale.value
 })
 
 const localeOptions = computed(() => [
@@ -68,10 +77,11 @@ function switchLocale(next: Locale) {
 </script>
 
 <template>
-  <n-config-provider :theme="theme" :theme-overrides="themeOverrides">
+  <n-config-provider :theme="theme" :theme-overrides="themeOverrides" :locale="uiLocale" :date-locale="uiDateLocale">
     <n-dialog-provider>
     <n-message-provider>
-      <div class="app-shell">
+      <TokenGate v-if="tokenRequired" />
+      <div v-else class="app-shell">
         <header class="app-header">
           <div class="header-brand">
             <svg class="brand-icon" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">

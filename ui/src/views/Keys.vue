@@ -347,6 +347,6 @@ onMounted(() => {
 @media (max-width: 640px) {
   .page-toolbar { padding: 10px 16px; }
   .page-body { padding: 16px; }
-  .grid { grid-template-columns: 1fr; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

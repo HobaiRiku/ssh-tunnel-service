@@ -193,6 +193,6 @@ const groups = computed(() => {
 @media (max-width: 640px) {
   .map { display: none; }
   .search { width: 100%; }
-  .grid { grid-template-columns: 1fr; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

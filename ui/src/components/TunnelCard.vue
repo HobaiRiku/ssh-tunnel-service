@@ -216,7 +216,7 @@ async function copyAddress() {
 
 
 .live { cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; flex: 1; }
-.stats { display: flex; gap: 12px; white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+.stats { display: flex; flex-wrap: wrap; gap: 2px 12px; white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
 .stat b { font-weight: 700; color: var(--card-tone); }
 .stat.idle { color: var(--color-text-muted); }
 .stat.conns { color: var(--color-text-tertiary); }

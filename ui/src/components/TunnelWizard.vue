@@ -18,7 +18,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:show', value: boolean): void
   (e: 'created', name: string): void
-  (e: 'advanced'): void
+  (e: 'advanced', draft?: Tunnel): void
 }>()
 
 const { t } = useI18n()
@@ -171,22 +171,31 @@ function next() {
   step.value += 1
 }
 
-async function create() {
-  submitted.value = true
-  if (nameError.value || stepTwoError.value) return
-  const tunnel: Tunnel = {
+function toTunnel(): Tunnel {
+  return {
     name: form.name.trim(),
     remote: form.remote,
     direction: form.direction,
     bind_address: bindAddress.value,
-    bind_port: form.listenPort as number,
+    bind_port: form.listenPort ?? 0,
     target_host: form.serviceHost.trim(),
-    target_port: form.servicePort as number,
+    target_port: form.servicePort ?? 0,
     ssh_options: [],
     auto_start: form.keepAlive,
     direct: !form.meter,
     description: form.description.trim(),
   }
+}
+
+// Before a goal is picked the form only holds defaults, not the user's input.
+function openAdvanced() {
+  emit('advanced', step.value > 1 ? toTunnel() : undefined)
+}
+
+async function create() {
+  submitted.value = true
+  if (nameError.value || stepTwoError.value) return
+  const tunnel = toTunnel()
   saving.value = true
   try {
     await tunnelStore.addTunnel(tunnel)
@@ -318,7 +327,7 @@ async function create() {
 
     <template #footer>
       <div class="footer">
-        <n-button quaternary size="small" @click="emit('advanced')">{{ t('wizard.advanced') }}</n-button>
+        <n-button quaternary size="small" @click="openAdvanced">{{ t('wizard.advanced') }}</n-button>
         <div class="footer-right">
           <n-button v-if="step > 1" @click="step -= 1">{{ t('wizard.back') }}</n-button>
           <n-button v-if="step === 2" type="primary" @click="next">{{ t('wizard.next') }}</n-button>
@@ -374,7 +383,7 @@ async function create() {
 }
 .tpl small { font-size: 10.5px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
 .tpl.active { border-color: var(--color-accent); background: var(--color-accent-bg); color: var(--color-accent-strong); }
-.hostport { display: grid; grid-template-columns: 1fr auto 110px; align-items: center; gap: 6px; }
+.hostport { display: grid; grid-template-columns: minmax(0, 1fr) auto 110px; align-items: center; gap: 6px; }
 .colon { color: var(--color-text-muted); }
 .listen { display: flex; gap: 8px; align-items: center; }
 .listen .port { width: 140px; }

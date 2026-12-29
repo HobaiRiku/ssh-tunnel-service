@@ -1,5 +1,6 @@
 // API client for ssh-tunnel-service REST API.
 // Every resource is identified by its unique `name`; there is no `id`.
+import { ref } from 'vue'
 
 export interface SSHKey {
   name: string
@@ -35,6 +36,7 @@ export interface Tunnel {
   bind_port: number
   target_host: string
   target_port: number
+  // Extra ssh arguments, one per entry; the service accepts an allow-list.
   ssh_options: string[]
   auto_start: boolean
   // Direct tunnels hand the port straight to ssh and are not metered.
@@ -107,7 +109,7 @@ export interface TunnelStatus extends Tunnel {
   error: string
   // Why the tunnel failed, when the service recognised the cause, and the
   // managed key it offered (for authentication failures).
-  error_kind?: 'auth' | 'password_only' | 'host_key_unknown' | 'host_key_changed' | 'dns' | 'refused' | 'network' | 'port_unavailable'
+  error_kind?: 'auth' | 'password_only' | 'host_key_unknown' | 'host_key_changed' | 'dns' | 'refused' | 'network' | 'port_unavailable' | 'not_allowed'
   error_key?: string
   traffic?: TrafficCounters
 }
@@ -132,6 +134,37 @@ interface BootstrapResponse {
 
 let _token: string | null = null
 
+// A browser on another machine is not given the token automatically: the user
+// enters it once and it is remembered here.
+const tokenKey = 'ssh-tunnel-service.token'
+export const tokenRequired = ref(false)
+
+function storedToken(): string | null {
+  try { return localStorage.getItem(tokenKey) } catch { return null }
+}
+
+function storeToken(token: string | null) {
+  try {
+    if (token) localStorage.setItem(tokenKey, token)
+    else localStorage.removeItem(tokenKey)
+  } catch { /* storage unavailable: valid until the page is closed */ }
+}
+
+// submitToken checks a token entered by the user and reports whether the
+// service accepted it.
+export async function submitToken(token: string): Promise<boolean> {
+  try {
+    const res = await fetch('/api/instance', { headers: { Authorization: 'Bearer ' + token } })
+    if (!res.ok) return false
+  } catch {
+    return false
+  }
+  _token = token
+  storeToken(token)
+  tokenRequired.value = false
+  return true
+}
+
 export function getErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message
   return String(error)
@@ -148,6 +181,11 @@ export async function initAuth(): Promise<void> {
     if (res.ok) {
       const data = (await res.json()) as BootstrapResponse
       _token = data.token ?? null
+      return
+    }
+    if (res.status === 403) {
+      _token = storedToken()
+      tokenRequired.value = !_token
     }
   } catch {
     _token = null
@@ -179,6 +217,13 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
+  // An entered token that stopped working (e.g. it was regenerated) is asked
+  // for again; an injected one is refreshed by reloading the page.
+  if (res.status === 401 && _token && _token === storedToken()) {
+    _token = null
+    storeToken(null)
+    tokenRequired.value = true
+  }
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText)
     throw new Error(extractError(text) || `${method} ${path}: ${res.status}`)

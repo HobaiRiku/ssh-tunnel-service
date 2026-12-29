@@ -25,7 +25,7 @@ const message = useMessage()
 const router = useRouter()
 const keyStore = useKeysStore()
 
-type Fix = 'authorize' | 'bindKey' | 'editServer' | 'changePort' | 'none'
+type Fix = 'authorize' | 'bindKey' | 'editServer' | 'changePort' | 'editTunnel' | 'none'
 
 const kind = computed(() => props.tunnel.error_kind ?? '')
 const params = computed(() => ({
@@ -46,6 +46,7 @@ const byKind: Record<string, { title: string; body: string; fix: Fix }> = {
   refused: { title: 'problem.refusedTitle', body: 'problem.refusedBody', fix: 'editServer' },
   network: { title: 'problem.networkTitle', body: 'problem.networkBody', fix: 'editServer' },
   port_unavailable: { title: 'problem.portTitle', body: 'problem.portBody', fix: 'changePort' },
+  not_allowed: { title: 'problem.notAllowedTitle', body: 'problem.notAllowedBody', fix: 'editTunnel' },
 }
 
 const view = computed<{ title: string; body: string; fix: Fix; details: string }>(() => {
@@ -54,9 +55,9 @@ const view = computed<{ title: string; body: string; fix: Fix; details: string }
   // An auth failure with no managed key means ssh used the machine's own
   // identities; the fix is to bind a managed key rather than authorize one.
   const fix: Fix = entry.fix === 'authorize' && !props.tunnel.error_key ? 'bindKey' : entry.fix
-  // The raw OS error is only worth showing for a port problem (it says which
-  // address and why); for the others the explanation above already covers it.
-  const details = kind.value === 'port_unavailable' ? props.tunnel.error : ''
+  // The raw error is only worth showing where it names the culprit (which
+  // address, which setting); elsewhere the explanation already covers it.
+  const details = kind.value === 'port_unavailable' || kind.value === 'not_allowed' ? props.tunnel.error : ''
   return { title: t(entry.title, params.value), body: t(entry.body, params.value), fix, details }
 })
 
@@ -107,6 +108,7 @@ function editServer() {
       </template>
       <n-button v-else-if="view.fix === 'bindKey' || view.fix === 'editServer'" size="tiny" type="primary" @click="editServer">{{ t('problem.editServer') }}</n-button>
       <n-button v-else-if="view.fix === 'changePort'" size="tiny" type="primary" @click="emit('action', 'edit')">{{ t('problem.changePort') }}</n-button>
+      <n-button v-else-if="view.fix === 'editTunnel'" size="tiny" type="primary" @click="emit('action', 'edit')">{{ t('problem.editTunnel') }}</n-button>
       <n-button size="tiny" tertiary @click="emit('action', 'restart')">{{ t('problem.retry') }}</n-button>
     </div>
   </div>
@@ -121,7 +123,7 @@ function editServer() {
 }
 .title { font-size: 13px; font-weight: 650; color: var(--color-danger); }
 .body { font-size: 12px; line-height: 1.5; color: var(--color-text-secondary); }
-.details { font-size: 11px; line-height: 1.45; color: var(--color-text-muted); }
+.details { overflow-wrap: anywhere; font-size: 11px; line-height: 1.45; color: var(--color-text-muted); }
 .key-box { display: flex; flex-direction: column; gap: 4px; }
 .key-line { font-size: 11.5px; color: var(--color-text-secondary); }
 .key-line.muted { color: var(--color-text-muted); }

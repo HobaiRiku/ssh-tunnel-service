@@ -8,6 +8,7 @@ import TunnelProblem from '@/components/TunnelProblem.vue'
 import { copyText } from '@/clipboard'
 import { formatBytes, formatRate } from '@/format'
 import { useI18n } from '@/i18n'
+import { useNarrow } from '@/useNarrow'
 import { useTrafficStore } from '@/stores/traffic'
 import { connectAddress, useTunnelText, type TunnelCardAction } from '@/tunnelText'
 
@@ -32,7 +33,8 @@ const message = useMessage()
 const traffic = useTrafficStore()
 const text = useTunnelText()
 
-const width = computed(() => (typeof window !== 'undefined' && window.innerWidth < 640 ? '100%' : 460))
+const narrow = useNarrow()
+const width = computed(() => (narrow.value ? '100%' : 460))
 const counters = computed(() => (props.tunnel ? traffic.tunnels[props.tunnel.name] ?? props.tunnel.traffic : undefined))
 const points = computed(() => (props.tunnel ? traffic.history[props.tunnel.name] ?? [] : []))
 const ends = computed(() => (props.tunnel ? text.ends(props.tunnel) : null))
@@ -249,7 +251,7 @@ function act(action: TunnelCardAction) {
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tone); }
 
 .route { display: flex; flex-direction: column; align-items: stretch; padding: 12px 14px; border-radius: 12px; background: var(--color-surface-alt); border: 1px solid var(--color-border); }
-.end { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center; }
+.end { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center; }
 .end .where { grid-column: 1 / -1; font-size: 11.5px; color: var(--color-text-muted); }
 .end code { font-family: var(--font-mono); font-size: 14px; font-weight: 600; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .arrow { height: 34px; display: flex; justify-content: flex-start; padding-left: 6px; }
@@ -270,7 +272,7 @@ h4 { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacin
 .sw { display: inline-block; width: 14px; height: 0; margin-left: 6px; }
 .sw.down { height: 8px; border-radius: 2px; opacity: 0.6; }
 .sw.up { border-top: 2px dashed; }
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .stats div { padding: 8px 10px; border-radius: 10px; background: var(--color-surface-alt); }
 .stats dt { font-size: 11px; color: var(--color-text-muted); }
 .stats dd.sub { font-size: 10.5px; font-weight: 400; color: var(--color-text-muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -287,4 +289,8 @@ h4 { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacin
 .command pre { width: 100%; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; padding: 10px; border-radius: 8px; background: var(--color-surface-alt); border: 1px solid var(--color-border); color: var(--color-text); }
 .foot { display: flex; justify-content: space-between; width: 100%; gap: 8px; }
 .foot .right { display: flex; gap: 8px; }
+
+@media (max-width: 640px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 </style>
