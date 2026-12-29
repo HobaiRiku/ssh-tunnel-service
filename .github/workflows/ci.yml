@@ -96,3 +96,9 @@ jobs:
       - name: Lint
         working-directory: ui
         run: pnpm run lint
+
+      # The release build embeds this output, so a broken bundle must not first
+      # surface at release time.
+      - name: Build
+        working-directory: ui
+        run: pnpm run build
