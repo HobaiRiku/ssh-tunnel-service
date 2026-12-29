@@ -107,13 +107,16 @@ The private key itself is never returned by the API or printed.
 | --- | --- |
 | `tunnel list [--json]` | — |
 | `tunnel add` | `--name` (required), `--remote` (required), `--direction` (`-L` default, or `-R`), `--bind-addr` (default `127.0.0.1`), `--bind-port` (required), `--target-host` (required), `--target-port` (required), `--auto-start`, `--direct`, `--description` |
-| `tunnel update <name>` | `--name` (rename), `--remote`, `--direction`, `--bind-addr`, `--bind-port`, `--target-host`, `--target-port`, `--auto-start`, `--direct`, `--description` |
+| `tunnel update <name>` | `--name` (rename), `--remote`, `--direction`, `--bind-addr`, `--bind-port`, `--target-host`, `--target-port`, `--auto-start`, `--direct`, `--clear-ssh-options`, `--description` |
 | `tunnel rm <name>` | — |
 | `tunnel start <name>` | — |
 | `tunnel stop <name>` | — |
 | `tunnel restart <name>` | stop if running, then start |
 
-`tunnel add` only defines the tunnel; it does not start it. `tunnel update` on a
+`tunnel add --auto-start` starts the tunnel immediately; a following
+`tunnel start` fails with "already running" (exit code 1). Without `--auto-start`
+it only defines the tunnel, and you start it with `tunnel start`. `tunnel rm`
+refuses a running tunnel — stop it first. `tunnel update` on a
 running tunnel restarts it so the change takes effect.
 
 Reach a remote-only Postgres at `localhost:5432` on the server, as `localhost:15432` here:
@@ -122,7 +125,6 @@ Reach a remote-only Postgres at `localhost:5432` on the server, as `localhost:15
 ssh-tunnel tunnel add --name prod-pg --remote prod-db --direction -L \
   --bind-addr 127.0.0.1 --bind-port 15432 \
   --target-host 127.0.0.1 --target-port 5432 --auto-start
-ssh-tunnel tunnel start prod-pg
 ```
 
 Publish the local dev server on port 3000 as port 8080 on the remote:
@@ -131,7 +133,6 @@ Publish the local dev server on port 3000 as port 8080 on the remote:
 ssh-tunnel tunnel add --name dev-preview --remote prod-db --direction -R \
   --bind-addr 0.0.0.0 --bind-port 8080 \
   --target-host 127.0.0.1 --target-port 3000 --auto-start
-ssh-tunnel tunnel start dev-preview
 ```
 
 Move a tunnel to a different local port, then confirm:
@@ -177,14 +178,22 @@ diagnosis, not raw ssh stderr:
 `error_kind` classifies the failure when the cause is recognised: `auth` (key
 rejected), `password_only` (server only offers password auth), `host_key_unknown`,
 `host_key_changed`, `dns`, `refused`, `network`, `port_unavailable` (bind port in
-use or not permitted, on either side). For `auth`/`password_only`, `error_key`
+use or not permitted, on either side), `not_allowed` (the definition contains an
+ssh option or address the service refuses; `error` names it). For `auth`/`password_only`, `error_key`
 names the managed key that was offered — `ssh-tunnel key pub <error_key>` prints
 the line to add to the server's `authorized_keys`. An unrecognised failure has
 no `error_kind`; read `error`.
 
-`ssh_options` (extra `-o` flags per tunnel) exists in the config and API but has
-no `tunnel add`/`update` flag — set it from the web UI or the REST API. It is
-rarely needed: keepalives are already applied to every tunnel.
+`ssh_options` (extra ssh arguments per tunnel) can only be added through the
+REST API: `PUT /api/tunnels/<name>` with the complete tunnel object. The web UI
+can edit or clear options a tunnel already has, and the CLI can clear them
+(`tunnel update <name> --clear-ssh-options`). It is rarely needed: keepalives are
+already applied to every tunnel. Only an allow-list is accepted — connection
+tuning (`ConnectTimeout`, `Compression`, `ServerAliveInterval`…), algorithm
+selection (`Ciphers`, `KexAlgorithms`, `HostKeyAlgorithms`…) and extra TCP
+forwards (`-L`, `-R`, `-D`). Options that run commands, load files or change the
+destination (`ProxyCommand`, `ProxyJump`/`-J`, `IdentityFile`/`-i`, `-F`…) are
+refused; set host, port, user and key on the remote.
 
 `traffic` is present once a metered tunnel has run (it is absent for a
 `direct` tunnel or one never started). "up" is bytes sent towards the forwarded
@@ -291,7 +300,16 @@ These act on the OS service manager, not the API.
 | `install --user` | per-user service | no root; rejected under sudo |
 | `uninstall [--user]` | matching scope | root for system |
 | `start [--user]` / `stop [--user]` | matching scope | root for system |
+| `update [--user] [-y]` | matching scope | root for system |
 | `run` | foreground, no service manager | — |
+
+`update` makes an upgraded binary take effect: it copies the binary you invoke
+over the installed one and restarts the service, so running tunnels drop and
+auto-start ones reconnect. Upgrading the package alone does not change the
+running service. It asks for confirmation; without a terminal it needs `-y`. If
+it reports "Already up to date" right after a package upgrade, the old copy came
+first on `PATH` — call the new binary by its full path, for example
+`/opt/homebrew/bin/ssh-tunnel update`.
 
 `--import-key` is repeatable and copies private keys from the invoking user's
 `~/.ssh` into the system key store (read before elevating, so root's home is not
@@ -328,7 +346,8 @@ App-level fields:
 | Field | Meaning |
 | --- | --- |
 | `http_listen` | API/UI listen address (default `127.0.0.1:2222`) |
-| `log_level`, `log_console` | logging verbosity and console mirroring |
+| `allowed_hosts` | extra host names the API/UI may be opened by, besides localhost, IP addresses and the `http_listen` host |
+| `log_console` | mirror the log to stderr; the log level itself is fixed |
 | `log_max_size_mb`, `log_max_backups`, `log_max_age_days`, `log_compress` | rotation |
 | `ssh_host_key_policy` | `accept-new` \| `strict` \| `insecure` |
 | `ssh_known_hosts_file` | absolute path to the managed known_hosts |
@@ -343,6 +362,8 @@ App-level fields:
 - Ports: 1–65535 for `port`, `bind_port`, `target_port`.
 - `direction` must be exactly `-L` or `-R`.
 - `host`, `user` and `target_host` are required and non-empty.
+- `host`, `user`, `bind_address` and `target_host` must not start with `-` or
+  contain whitespace or shell metacharacters.
 
 ## Skill maintenance
 

@@ -64,13 +64,13 @@ ssh-tunnel tunnel add \
   --bind-addr 127.0.0.1 --bind-port 15432 \
   --target-host 127.0.0.1 --target-port 5432 \
   --auto-start
-ssh-tunnel tunnel start prod-pg
 ssh-tunnel tunnel list --json      # verify state == "running"
 ```
 
-`--auto-start` makes the service bring the tunnel up at start and keep it alive;
-without it the tunnel is only a definition you start by hand. Adding a tunnel
-does **not** start it — always `tunnel start` and then confirm the state.
+`--auto-start` starts the tunnel **as soon as it is added**, brings it up with
+the service and keeps it alive — do not call `tunnel start` as well, it fails
+with "already running". Without `--auto-start` the tunnel is only a definition:
+run `tunnel start <name>`. Either way, confirm the state afterwards.
 
 ## Direction: `-L` versus `-R`
 
@@ -134,6 +134,7 @@ ssh-tunnel tail -n 200                      # service log, live
 | remote host key changed | Investigate before trusting — this is what a MITM looks like. |
 | hostname could not be resolved | Fix `--host` on the remote. |
 | connection refused | Wrong host/port, or sshd is down. |
+| ssh option … is not allowed | The tunnel carries an option outside the allow-list; remove it with `tunnel update <name> --clear-ssh-options`. |
 | network connection failed | Remote unreachable from this machine (VPN, firewall, host offline). |
 
 A tunnel whose bind port is already taken fails at start

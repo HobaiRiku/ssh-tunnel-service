@@ -1,6 +1,6 @@
 # Design: Instance context & the `connect` command
 
-Status: accepted, in progress
+Status: implemented; see [Choosing an instance](../instances.md) for current behaviour
 Supersedes: the implicit "auto-discover only" CLI attach model.
 
 ## Background
