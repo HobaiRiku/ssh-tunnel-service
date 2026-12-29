@@ -67,7 +67,9 @@ func TestTrafficHistoryValidatesRangeAndTunnel(t *testing.T) {
 		"/api/traffic/usage":               http.StatusOK,
 	} {
 		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = "127.0.0.1:2222"
+		router.ServeHTTP(rec, req)
 		if rec.Code != want {
 			t.Errorf("GET %s = %d, want %d (%s)", path, rec.Code, want, rec.Body.String())
 		}

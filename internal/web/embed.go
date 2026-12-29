@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+
+	"ssh-tunnel-service/internal/access"
 )
 
 // uiFS is wired up by embed_ui.go when compiled with -tags embedui.
@@ -43,7 +45,13 @@ func handler(token string) http.Handler {
 			servePlaceholder(w, r)
 			return
 		}
-		serveEmbedded(w, r, uiFS, token)
+		// The shell carries the API token, so only a browser on this machine gets
+		// it filled in; anyone else is asked for the token by the UI.
+		shellToken := ""
+		if access.IsLoopbackPeer(r) {
+			shellToken = token
+		}
+		serveEmbedded(w, r, uiFS, shellToken)
 	})
 }
 
@@ -84,6 +92,7 @@ func serveEmbedded(w http.ResponseWriter, r *http.Request, sub fs.FS, token stri
 		body = bytes.Replace(body, []byte("</head>"), append(injection, []byte("</head>")...), 1)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
 }

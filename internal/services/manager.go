@@ -89,6 +89,10 @@ func (m *Manager) Start(name string) error {
 	if err != nil {
 		return err
 	}
+	if err := checkLaunch(ts.Tunnel, remote); err != nil {
+		m.rt.SetFailure(name, Failure{Kind: FailureNotAllowed, Message: err.Error()})
+		return fmt.Errorf("start tunnel %s: %w", name, err)
+	}
 	if appCfg.SSHHostKeyPolicy != config.SSHHostKeyPolicyInsecure {
 		if err := ensureKnownHostsFile(appCfg.SSHKnownHosts, 0o600); err != nil {
 			m.rt.SetError(name, err.Error())
@@ -251,6 +255,9 @@ func (m *Manager) Command(name string) (TunnelCommandPreview, error) {
 	if err != nil {
 		return TunnelCommandPreview{}, err
 	}
+	if err := checkLaunch(ts.Tunnel, remote); err != nil {
+		return TunnelCommandPreview{}, err
+	}
 	// The preview shows the tunnel's own forward spec, never the relay's
 	// internal one: it is the command a user would run by hand.
 	args := sshArgs(ts.Tunnel, forwardSpec(ts.Tunnel), remote, nil, appCfg, m.reg)
@@ -345,13 +352,24 @@ func (m *Manager) IsRunning(name string) bool {
 	return ok
 }
 
-// AutoStart launches all tunnels with auto_start: true.
+// AutoStart launches all tunnels with auto_start: true. The others are only
+// checked, so a definition the service refuses to launch shows its reason right
+// after an upgrade instead of on the first manual start.
 func (m *Manager) AutoStart() {
 	for _, ts := range m.reg.ListTunnels() {
 		if ts.AutoStart {
 			if err := m.Start(ts.Name); err != nil {
 				m.logger.Error("autostart tunnel", "name", ts.Name, "err", err)
 			}
+			continue
+		}
+		remote, err := m.reg.GetRemote(ts.Remote)
+		if err != nil {
+			continue
+		}
+		if err := checkLaunch(ts.Tunnel, remote); err != nil {
+			m.rt.SetFailure(ts.Name, Failure{Kind: FailureNotAllowed, Message: err.Error()})
+			m.logger.Warn("tunnel definition not allowed", "name", ts.Name, "err", err)
 		}
 	}
 }
@@ -417,6 +435,16 @@ func (m *Manager) lookupTunnel(name string) (TunnelStatus, config.Remote, *confi
 		key = &resolvedKey
 	}
 	return ts, remote, key, appCfg, nil
+}
+
+// checkLaunch refuses a definition whose values may not reach the ssh command
+// line. Definitions are checked when they are written too; this covers configs
+// written by an older version or edited by hand.
+func checkLaunch(t config.Tunnel, remote config.Remote) error {
+	if err := config.ValidateRemoteTarget(remote); err != nil {
+		return fmt.Errorf("remote %q: %w", remote.Name, err)
+	}
+	return config.ValidateTunnelLaunch(t)
 }
 
 // forwardSpec is the tunnel's own -L/-R spec, as ssh would take it directly.

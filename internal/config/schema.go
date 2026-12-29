@@ -30,7 +30,11 @@ const (
 // exposed.
 type AppConfig struct {
 	HTTPListen string `yaml:"http_listen"          json:"http_listen"`
-	LogConsole bool   `yaml:"log_console"          json:"log_console"`
+	// AllowedHosts lists host names, besides localhost, IP addresses and the
+	// http_listen host, that the API and web UI answer to — for example the name
+	// of a LAN machine or of a reverse proxy in front of the service.
+	AllowedHosts []string `yaml:"allowed_hosts,omitempty" json:"allowed_hosts,omitempty"`
+	LogConsole   bool     `yaml:"log_console"          json:"log_console"`
 	// Log rotation / retention (handled by lumberjack). Zero means "use the
 	// built-in default" (20 MB / 10 backups / 14 days); ApplyDefaults fills
 	// these so the effective values surface in the API and `config` output.

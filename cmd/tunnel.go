@@ -129,7 +129,7 @@ func tunnelUpdateCmd() *cobra.Command {
 	var (
 		name, remote, bindAddr, targetHost, desc, dir string
 		bindPort, targetPort                          int
-		autoStart, direct                             bool
+		autoStart, direct, clearSSHOptions            bool
 	)
 	cmd := &cobra.Command{
 		Use:   "update <name>",
@@ -176,6 +176,9 @@ func tunnelUpdateCmd() *cobra.Command {
 			if desc != "" {
 				t.Description = desc
 			}
+			if clearSSHOptions {
+				t.SSHOptions = nil
+			}
 			if err := client.request(http.MethodPut, "/api/tunnels/"+url.PathEscape(args[0]), t, nil); err != nil {
 				return err
 			}
@@ -193,6 +196,7 @@ func tunnelUpdateCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&autoStart, "auto-start", false, "auto-start with service")
 	cmd.Flags().BoolVar(&direct, "direct", false, "let ssh own the port directly (no traffic metering)")
 	cmd.Flags().StringVar(&desc, "description", "", "description")
+	cmd.Flags().BoolVar(&clearSSHOptions, "clear-ssh-options", false, "remove the tunnel's extra ssh options")
 	return cmd
 }
 

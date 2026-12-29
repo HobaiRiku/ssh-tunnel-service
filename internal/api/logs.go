@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"io"
-	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -12,19 +11,23 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+
+	"ssh-tunnel-service/internal/access"
 )
 
-// wsUpgrader upgrades the streaming endpoints (logs, traffic) to WebSockets.
-// The handshake has already passed tokenAuth, so origin checks add nothing here
-// for a loopback management API.
+// newWSUpgrader builds the upgrader for the streaming endpoints (logs, traffic).
+// It only accepts handshakes from the instance's own pages; clients that send no
+// Origin, such as the CLI, are authenticated by the token alone.
 //
 // Browsers cannot set an Authorization header on a WebSocket, so the SPA
 // authenticates by offering the subprotocols ["ssh-tunnel", "bearer.<token>"]
 // (see tokenAuth); the server selects "ssh-tunnel", which the browser requires
 // to be echoed back. The CLI keeps using the header and offers no subprotocol.
-var wsUpgrader = websocket.Upgrader{
-	CheckOrigin:  func(*http.Request) bool { return true },
-	Subprotocols: []string{wsSubprotocol},
+func newWSUpgrader(policy access.Policy) *websocket.Upgrader {
+	return &websocket.Upgrader{
+		CheckOrigin:  policy.OriginAllowed,
+		Subprotocols: []string{wsSubprotocol},
+	}
 }
 
 const (
@@ -35,7 +38,7 @@ const (
 // streamLogs serves GET /api/logs/stream: it sends the last `lines` lines of the
 // service log, then (unless follow=false) streams appended content as it is
 // written, so the CLI `tail` never needs filesystem access to the data root.
-func streamLogs(logFile string) gin.HandlerFunc {
+func streamLogs(upgrader *websocket.Upgrader, logFile string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		lines := 50
 		if v := c.Query("lines"); v != "" {
@@ -45,7 +48,7 @@ func streamLogs(logFile string) gin.HandlerFunc {
 		}
 		follow := c.Query("follow") != "false"
 
-		conn, err := wsUpgrader.Upgrade(c.Writer, c.Request, nil)
+		conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 		if err != nil {
 			return
 		}

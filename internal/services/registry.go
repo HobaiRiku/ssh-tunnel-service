@@ -267,6 +267,9 @@ func (r *Registry) AddRemote(remote config.Remote) error {
 	if err := config.ValidateName("remote", remote.Name); err != nil {
 		return err
 	}
+	if err := config.ValidateRemoteTarget(remote); err != nil {
+		return err
+	}
 	next := cloneConfig(r.cfg)
 	if err := requireKey(next, remote.Key); err != nil {
 		return err
@@ -281,6 +284,10 @@ func (r *Registry) AddRemote(remote config.Remote) error {
 func (r *Registry) UpdateRemote(name string, update config.Remote) error {
 	r.mu.Lock()
 	if err := config.ValidateName("remote", update.Name); err != nil {
+		r.mu.Unlock()
+		return err
+	}
+	if err := config.ValidateRemoteTarget(update); err != nil {
 		r.mu.Unlock()
 		return err
 	}
@@ -311,11 +318,34 @@ func (r *Registry) UpdateRemote(name string, update config.Remote) error {
 			r.mu.Unlock()
 			return err
 		}
+		unblocked := r.unblockTunnelsLocked(update)
+		mgr := r.manager
 		r.mu.Unlock()
+		for _, tunnel := range unblocked {
+			if mgr != nil {
+				_ = mgr.Start(tunnel)
+			}
+		}
 		return r.restartRunningTunnels(restartNames, fmt.Sprintf("remote %s updated", update.Name))
 	}
 	r.mu.Unlock()
 	return fmt.Errorf("remote %q: %w", name, ErrNotFound)
+}
+
+// unblockTunnelsLocked clears the "not allowed" failure of tunnels that an
+// update of their remote has fixed, and returns the auto_start ones to launch.
+func (r *Registry) unblockTunnelsLocked(remote config.Remote) []string {
+	var start []string
+	for _, t := range r.cfg.Tunnels {
+		if t.Remote != remote.Name || r.runtime.LastFailure(t.Name).Kind != FailureNotAllowed || checkLaunch(t, remote) != nil {
+			continue
+		}
+		r.runtime.SetStopped(t.Name)
+		if t.AutoStart {
+			start = append(start, t.Name)
+		}
+	}
+	return start
 }
 
 func (r *Registry) DeleteRemote(name string) error {
@@ -381,6 +411,10 @@ func (r *Registry) AddTunnel(t config.Tunnel) error {
 		r.mu.Unlock()
 		return err
 	}
+	if err := config.ValidateTunnelLaunch(t); err != nil {
+		r.mu.Unlock()
+		return err
+	}
 	next := cloneConfig(r.cfg)
 	if err := requireRemote(next, t.Remote); err != nil {
 		r.mu.Unlock()
@@ -414,6 +448,10 @@ func (r *Registry) UpdateTunnel(name string, update config.Tunnel) error {
 		r.mu.Unlock()
 		return err
 	}
+	if err := config.ValidateTunnelLaunch(update); err != nil {
+		r.mu.Unlock()
+		return err
+	}
 	next := cloneConfig(r.cfg)
 	if err := requireRemote(next, update.Remote); err != nil {
 		r.mu.Unlock()
@@ -436,6 +474,9 @@ func (r *Registry) UpdateTunnel(name string, update config.Tunnel) error {
 		}
 		// Carry the traffic meter across a rename so counters do not reset.
 		r.runtime.RenameTraffic(name, update.Name)
+		if r.runtime.LastFailure(name).Kind == FailureNotAllowed {
+			r.runtime.SetStopped(name)
+		}
 		mgr := r.manager
 		r.mu.Unlock()
 		return applyTunnelState(mgr, name, update, wasRunning, fmt.Sprintf("tunnel %s updated", update.Name))

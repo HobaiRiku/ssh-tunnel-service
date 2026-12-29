@@ -78,17 +78,18 @@ func Run(ctx context.Context, opts Options) error {
 	mgr.AutoStart()
 
 	router := api.NewRouter(api.Options{
-		Context:  ctx,
-		Registry: reg,
-		Runtime:  rt,
-		Manager:  mgr,
-		Logger:   opts.Logger.With("component", "api"),
-		APIToken: opts.APIToken,
-		Scope:    string(endpoint.CurrentScope()),
-		Home:     opts.Paths.Home,
-		Address:  opts.Config.App.HTTPListen,
-		Started:  time.Now(),
-		LogFile:  opts.Paths.LogFile(),
+		Context:      ctx,
+		Registry:     reg,
+		Runtime:      rt,
+		Manager:      mgr,
+		Logger:       opts.Logger.With("component", "api"),
+		APIToken:     opts.APIToken,
+		Scope:        string(endpoint.CurrentScope()),
+		Home:         opts.Paths.Home,
+		Address:      opts.Config.App.HTTPListen,
+		AllowedHosts: opts.Config.App.AllowedHosts,
+		Started:      time.Now(),
+		LogFile:      opts.Paths.LogFile(),
 	})
 	web.Mount(router, opts.APIToken)
 

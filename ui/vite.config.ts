@@ -47,7 +47,9 @@ export default defineConfig({
         target: 'http://localhost:2222',
         changeOrigin: true,
         // /api/traffic/stream and /api/logs/stream are WebSockets.
-        ws: true
+        ws: true,
+        // The service compares Origin with Host; changeOrigin only rewrites Host.
+        rewriteWsOrigin: true
       }
     }
   },

@@ -3,8 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 
+	"ssh-tunnel-service/internal/access"
 	"ssh-tunnel-service/internal/config"
 	"ssh-tunnel-service/internal/services"
 	"ssh-tunnel-service/internal/version"
@@ -32,7 +33,10 @@ type Options struct {
 	Scope   string
 	Home    string
 	Address string
-	Started time.Time
+	// AllowedHosts are extra host names the instance answers to
+	// (app.allowed_hosts), besides localhost, IP addresses and Address.
+	AllowedHosts []string
+	Started      time.Time
 	// LogFile is the service log path streamed by /api/logs/stream.
 	LogFile string
 }
@@ -46,10 +50,13 @@ func NewRouter(opts Options) *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.Use(accessLog(opts.Logger))
+	policy := access.NewPolicy(opts.Address, opts.AllowedHosts)
+	r.Use(requireKnownHost(policy)) // also covers the web UI, mounted later
+	upgrader := newWSUpgrader(policy)
 
 	r.GET("/api/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"ok": true}) })
 	r.GET("/api/bootstrap", func(c *gin.Context) {
-		if !isLoopbackPeer(c.Request.RemoteAddr) {
+		if !access.IsLoopbackPeer(c.Request) {
 			c.AbortWithStatusJSON(http.StatusForbidden, apiError(errors.New("forbidden")))
 			return
 		}
@@ -61,9 +68,9 @@ func NewRouter(opts Options) *gin.Engine {
 
 	api.GET("/version", func(c *gin.Context) { c.JSON(http.StatusOK, version.Current()) })
 	api.GET("/instance", instanceInfo(opts))
-	api.GET("/logs/stream", streamLogs(opts.LogFile))
+	api.GET("/logs/stream", streamLogs(upgrader, opts.LogFile))
 	api.GET("/traffic", trafficSnapshot(opts.Runtime))
-	api.GET("/traffic/stream", streamTraffic(opts.Context, opts.Runtime))
+	api.GET("/traffic/stream", streamTraffic(upgrader, opts.Context, opts.Runtime))
 	api.GET("/traffic/usage", trafficUsage(opts.Runtime))
 	api.GET("/traffic/history", trafficHistory(opts.Registry, opts.Runtime))
 	api.GET("/ports/free", freeLocalPort(opts.Registry))
@@ -97,16 +104,17 @@ func NewRouter(opts Options) *gin.Engine {
 	return r
 }
 
-// isLoopbackPeer checks the actual TCP peer address, deliberately ignoring
-// proxy headers. /api/bootstrap returns the API token, so a non-loopback client
-// must not be able to spoof X-Forwarded-For to bypass the local-only gate.
-func isLoopbackPeer(remoteAddr string) bool {
-	host, _, err := net.SplitHostPort(remoteAddr)
-	if err != nil {
-		host = remoteAddr
+// requireKnownHost refuses requests addressed to a host name this instance does
+// not go by (see access.Policy).
+func requireKnownHost(policy access.Policy) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if policy.HostAllowed(c.Request.Host) {
+			c.Next()
+			return
+		}
+		c.AbortWithStatusJSON(http.StatusForbidden, apiError(fmt.Errorf(
+			"host %q is not allowed; open the service by IP address or localhost, or add the name to app.allowed_hosts", c.Request.Host)))
 	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
 }
 
 // instanceInfo reports this instance's identity for the CLI banner/status and
@@ -450,7 +458,7 @@ func tokenAuth(token string) gin.HandlerFunc {
 
 // hasBearerSubprotocol reports whether a WebSocket handshake offers the token
 // as a "bearer.<token>" subprotocol — the browser's only way to authenticate a
-// WebSocket without putting the token in the URL (see wsUpgrader).
+// WebSocket without putting the token in the URL (see newWSUpgrader).
 func hasBearerSubprotocol(r *http.Request, token string) bool {
 	for _, p := range websocket.Subprotocols(r) {
 		if p == wsBearerPrefix+token {

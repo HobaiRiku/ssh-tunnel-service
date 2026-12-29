@@ -52,11 +52,11 @@ func trafficHistory(reg *services.Registry, rt *services.Runtime) gin.HandlerFun
 // streamTraffic serves GET /api/traffic/stream: a WebSocket that first sends a
 // snapshot including history (unless history=false), then one snapshot per
 // sample interval as JSON text frames, until either side goes away.
-func streamTraffic(serviceCtx context.Context, rt *services.Runtime) gin.HandlerFunc {
+func streamTraffic(upgrader *websocket.Upgrader, serviceCtx context.Context, rt *services.Runtime) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		withHistory := c.Query("history") != "false"
 
-		conn, err := wsUpgrader.Upgrade(c.Writer, c.Request, nil)
+		conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 		if err != nil {
 			return
 		}

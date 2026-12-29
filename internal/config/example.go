@@ -24,6 +24,7 @@ const exampleYAML = `# ssh-tunnel-service configuration
 
 app:
   http_listen: "127.0.0.1:2222"   # management API + Web UI
+  # allowed_hosts: [nas.local]      # extra host names the UI/API may be opened by
   # The log level is fixed at "info" and is not configurable.
   log_console: false               # also mirror logs to stderr (foreground runs)
   # Log file rotation / retention (the active log is <SSH_TUNNEL_HOME>/logs/):

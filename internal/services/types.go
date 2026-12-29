@@ -44,6 +44,9 @@ const (
 	FailureRefused         FailureKind = "refused"
 	FailureNetwork         FailureKind = "network"
 	FailurePortUnavailable FailureKind = "port_unavailable"
+	// FailureNotAllowed means the definition uses an ssh option or value the
+	// service refuses to launch; ssh was never started.
+	FailureNotAllowed FailureKind = "not_allowed"
 )
 
 // Failure describes a tunnel's last failure.
