@@ -63,9 +63,12 @@ Accepted are:
 - **flags with a value** `-B -b -c -m -D -L -R`
 - **connection** `AddressFamily`, `BindAddress`, `BindInterface`, `Compression`, `ConnectionAttempts`, `ConnectTimeout`, `ExitOnForwardFailure`, `GatewayPorts`, `IPQoS`, `LogLevel`, `RekeyLimit`, `ServerAliveCountMax`, `ServerAliveInterval`, `TCPKeepAlive`, `BatchMode`, `NumberOfPasswordPrompts`
 - **algorithms** `CASignatureAlgorithms`, `Ciphers`, `FingerprintHash`, `HostKeyAlgorithms`, `KexAlgorithms`, `MACs`, `PubkeyAcceptedAlgorithms`, `PubkeyAcceptedKeyTypes`, `RequiredRSASize`
-- **login and host keys** `CheckHostIP`, `HashKnownHosts`, `HostKeyAlias`, `IdentitiesOnly`, `KbdInteractiveAuthentication`, `ChallengeResponseAuthentication`, `PasswordAuthentication`, `PreferredAuthentications`, `PubkeyAuthentication`, `StrictHostKeyChecking`, `UpdateHostKeys`, `VerifyHostKeyDNS`
-- **only switched off** `GSSAPIAuthentication=no`, `ControlMaster=no`, `ControlPath=none`, `UserKnownHostsFile` and `GlobalKnownHostsFile` as `/dev/null` or `none`
+- **login and host keys** `HashKnownHosts`, `IdentitiesOnly`, `KbdInteractiveAuthentication`, `ChallengeResponseAuthentication`, `PasswordAuthentication`, `PreferredAuthentications`, `PubkeyAuthentication`
+- **only stricter host-key checks** `StrictHostKeyChecking=yes`, `CheckHostIP=yes`, `UpdateHostKeys=no`, `VerifyHostKeyDNS=no`
+- **only switched off** `GSSAPIAuthentication=no`, `ControlMaster=no`, `ControlPath=none`, `UserKnownHostsFile` as `/dev/null` or `none`
 - **more TCP forwards** `LocalForward`, `RemoteForward`, `DynamicForward`
+
+Trust in servers is configured once for all tunnels, with `ssh_host_key_policy`. That is why options that would loosen it for one tunnel, such as `StrictHostKeyChecking=no`, `HostKeyAlias` or `GlobalKnownHostsFile`, are not accepted.
 
 Anything else is refused when a tunnel is saved. A tunnel that already has such an option in `config.yaml` is not started and reports `"error_kind": "not_allowed"`; the other tunnels are unaffected.
 

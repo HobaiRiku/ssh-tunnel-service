@@ -193,7 +193,10 @@ tuning (`ConnectTimeout`, `Compression`, `ServerAliveInterval`…), algorithm
 selection (`Ciphers`, `KexAlgorithms`, `HostKeyAlgorithms`…) and extra TCP
 forwards (`-L`, `-R`, `-D`). Options that run commands, load files or change the
 destination (`ProxyCommand`, `ProxyJump`/`-J`, `IdentityFile`/`-i`, `-F`…) are
-refused; set host, port, user and key on the remote.
+refused; set host, port, user and key on the remote. So are options that loosen
+host-key checking for one tunnel (`StrictHostKeyChecking=no`, `HostKeyAlias`,
+`GlobalKnownHostsFile`, `VerifyHostKeyDNS=yes`…); that is the instance-wide
+`app.ssh_host_key_policy`.
 
 `traffic` is present once a metered tunnel has run (it is absent for a
 `direct` tunnel or one never started). "up" is bytes sent towards the forwarded

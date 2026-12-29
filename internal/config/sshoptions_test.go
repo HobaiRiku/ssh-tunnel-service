@@ -20,7 +20,8 @@ func TestValidateSSHOptionsAccepts(t *testing.T) {
 		{"-o", "HostKeyAlgorithms=+ssh-rsa", "-o", "PubkeyAcceptedAlgorithms=+ssh-rsa"},
 		{"-o", "RekeyLimit=1G 1h"},
 		{"-o", "IPQoS=lowdelay throughput"},
-		{"-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null"},
+		{"-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=/dev/null"},
+		{"-o", "VerifyHostKeyDNS=no", "-o", "UpdateHostKeys=no", "-o", "CheckHostIP=yes"},
 		{"-o", "ControlMaster=no", "-o", "ControlPath=none"},
 		{"-L", "127.0.0.1:8080:db.internal:80"},
 		{"-L[::1]:8080:[fe80::1]:80"},
@@ -44,6 +45,7 @@ func TestValidateSSHOptionsRejects(t *testing.T) {
 		"Tunnel", "TunnelDevice", "ControlPersist", "StreamLocalBindUnlink", "EnableSSHKeysign",
 		"AddKeysToAgent", "UseKeychain", "StdinNull", "ForkAfterAuthentication", "SessionType",
 		"SmartcardDevice", "Hostname", "User", "Port", "ClearAllForwardings", "SomeFutureOption",
+		"HostKeyAlias", "GlobalKnownHostsFile", "NoHostAuthenticationForLocalhost",
 	}
 	for _, k := range keywords {
 		for _, options := range [][]string{
@@ -99,7 +101,15 @@ func TestValidateSSHOptionsRejects(t *testing.T) {
 		"socket remote forward":   {"-R8080:/run/x.sock"},
 		"socket keyword forward":  {"-o", "RemoteForward=8080 /run/x.sock"},
 		"env in forward":          {"-o", "LocalForward=8080 ${X}"},
-		"token in value":          {"-o", "HostKeyAlias=%h"},
+		"token in value":          {"-o", "BindInterface=%{h}"},
+		"host key check off":      {"-o", "StrictHostKeyChecking=no"},
+		"host key check off 2":    {"-oStrictHostKeyChecking off"},
+		"host key accept-new":     {"-o", "StrictHostKeyChecking=accept-new"},
+		"global known hosts":      {"-o", "GlobalKnownHostsFile=/dev/null"},
+		"host key from dns":       {"-o", "VerifyHostKeyDNS=yes"},
+		"host key from dns ask":   {"-o", "VerifyHostKeyDNS=ask"},
+		"learn host keys":         {"-o", "UpdateHostKeys=yes"},
+		"no host ip check":        {"-o", "CheckHostIP=no"},
 	} {
 		if err := ValidateSSHOptions(options); err == nil {
 			t.Errorf("%s: ValidateSSHOptions(%q) accepted, want rejected", name, options)

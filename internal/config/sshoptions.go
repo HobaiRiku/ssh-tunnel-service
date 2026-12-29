@@ -67,27 +67,33 @@ var allowedSSHKeywords = map[string]*regexp.Regexp{
 	"pubkeyacceptedkeytypes":   optionValue,
 	"requiredrsasize":          optionValue,
 
-	// Authentication and host-key checking. The service passes its own values
-	// for the ones it manages first, and ssh keeps the first value it sees.
-	"checkhostip":                     optionValue,
+	// Authentication. The service passes its own values for the ones it manages
+	// first, and ssh keeps the first value it sees.
 	"gssapiauthentication":            literal("no"),
-	"hashknownhosts":                  optionValue,
-	"hostkeyalias":                    optionValue,
 	"identitiesonly":                  optionValue,
 	"kbdinteractiveauthentication":    optionValue,
 	"challengeresponseauthentication": optionValue,
 	"passwordauthentication":          optionValue,
 	"preferredauthentications":        optionValue,
 	"pubkeyauthentication":            optionValue,
-	"stricthostkeychecking":           optionValue,
-	"updatehostkeys":                  optionValue,
-	"verifyhostkeydns":                optionValue,
+
+	// Host-key checking. app.ssh_host_key_policy and the managed known_hosts
+	// apply to every tunnel alike, so a single tunnel may ask for more checking
+	// but not for less, and may not change what the shared file says.
+	// HostKeyAlias and GlobalKnownHostsFile are absent for that reason: ssh would
+	// apply them on top of the service's own options.
+	"checkhostip":           literal("yes"),
+	"hashknownhosts":        optionValue,
+	"stricthostkeychecking": literal("yes"),
+	"updatehostkeys":        literal("no"),
+	"verifyhostkeydns":      literal("no"),
+	// No effect, since the service's own value comes first; common in copied
+	// commands.
+	"userknownhostsfile": literal("/dev/null", "none"),
 
 	// Accepted only in their "off" form, which is common in copied commands.
-	"controlmaster":        literal("no"),
-	"controlpath":          literal("none"),
-	"globalknownhostsfile": literal("/dev/null", "none"),
-	"userknownhostsfile":   literal("/dev/null", "none"),
+	"controlmaster": literal("no"),
+	"controlpath":   literal("none"),
 
 	// Additional TCP forwards over the same connection.
 	"dynamicforward": forwardValue,
