@@ -56,7 +56,7 @@ func NewRouter(opts Options) *gin.Engine {
 
 	r.GET("/api/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"ok": true}) })
 	r.GET("/api/bootstrap", func(c *gin.Context) {
-		if !access.IsLoopbackPeer(c.Request) {
+		if !access.IsLocalRequest(c.Request) {
 			c.AbortWithStatusJSON(http.StatusForbidden, apiError(errors.New("forbidden")))
 			return
 		}

@@ -33,6 +33,9 @@ func TestUnknownHostIsRefusedEverywhere(t *testing.T) {
 			"evil.example:2222": false, "127.0.0.1.evil.example": false,
 			"127.0.0.1:2222": true, "localhost:2222": true, "[::1]:2222": true, "nas.local:2222": true,
 		} {
+			if path == "/api/bootstrap" && host == "nas.local:2222" {
+				continue // a known name, but not a local one: see TestBootstrapRefusesProxiedRequests
+			}
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			req.Host = host
 			req.RemoteAddr = "127.0.0.1:50000"

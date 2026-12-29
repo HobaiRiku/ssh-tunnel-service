@@ -29,6 +29,33 @@ func TestBootstrapUsesRemotePeerNotForwardedHeaders(t *testing.T) {
 	}
 }
 
+func TestBootstrapRefusesProxiedRequests(t *testing.T) {
+	router := NewRouter(Options{
+		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		APIToken:     "secret",
+		AllowedHosts: []string{"tunnels.example.com"},
+	})
+	for _, tc := range []struct{ host, header string }{
+		{"tunnels.example.com", ""}, {"localhost:2222", "X-Forwarded-For"}, {"127.0.0.1:2222", "Via"},
+	} {
+		req, err := http.NewRequest(http.MethodGet, "/api/bootstrap", nil)
+		if err != nil {
+			t.Fatalf("NewRequest: %v", err)
+		}
+		req.RemoteAddr, req.Host = "127.0.0.1:12345", tc.host
+		if tc.header != "" {
+			req.Header.Set(tc.header, "203.0.113.10")
+		}
+		rec := newResponseRecorder()
+
+		router.ServeHTTP(rec, req)
+
+		if rec.code != http.StatusForbidden || bytes.Contains(rec.body.Bytes(), []byte("secret")) {
+			t.Errorf("bootstrap for host %q with header %q returned %d, want %d", tc.host, tc.header, rec.code, http.StatusForbidden)
+		}
+	}
+}
+
 func TestBootstrapAllowsLoopbackPeers(t *testing.T) {
 	router := NewRouter(Options{
 		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -40,7 +67,7 @@ func TestBootstrapAllowsLoopbackPeers(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewRequest: %v", err)
 		}
-		req.RemoteAddr = remoteAddr
+		req.RemoteAddr, req.Host = remoteAddr, "localhost:2222"
 		rec := newResponseRecorder()
 
 		router.ServeHTTP(rec, req)

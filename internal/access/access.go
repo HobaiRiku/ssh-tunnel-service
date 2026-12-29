@@ -1,6 +1,6 @@
 // Package access decides which HTTP requests the management API and web UI
 // answer: the Host they were addressed to, the Origin of WebSocket handshakes,
-// and whether the peer is on this machine.
+// and whether they were made directly on this machine.
 package access
 
 import (
@@ -67,13 +67,58 @@ func (p Policy) OriginAllowed(r *http.Request) bool {
 	}
 	// Behind a reverse proxy that rewrites Host, the public name has to be
 	// configured. localhost is not enough here: it would admit any local site.
+	// Only the name is compared: the proxy usually terminates TLS, so the public
+	// scheme and port are unknown here. The handshake still needs the token.
 	name := hostname(u.Host)
 	return name != "localhost" && p.hosts[name]
 }
 
-// IsLoopbackPeer checks the actual TCP peer address, deliberately ignoring
-// proxy headers, which a client can set freely.
-func IsLoopbackPeer(r *http.Request) bool {
+// forwardingHeaders are added by proxies and never by a browser or the CLI. The
+// X-Forwarded-* family is matched by prefix. Keys are in canonical form.
+var forwardingHeaders = map[string]bool{
+	"Forwarded":           true,
+	"Via":                 true,
+	"X-Real-Ip":           true,
+	"X-Client-Ip":         true,
+	"X-Cluster-Client-Ip": true,
+	"X-Original-Host":     true,
+	"True-Client-Ip":      true,
+	"Cf-Connecting-Ip":    true,
+	"Cdn-Loop":            true,
+}
+
+// IsLocalRequest reports whether a request was made on this machine, directly:
+// from a loopback peer, to localhost or a loopback address, and without any
+// trace of a proxy. Only such requests are handed the API token. A proxy that
+// rewrites Host and adds no header looks the same as a local client, so it has
+// to authenticate its own visitors.
+func IsLocalRequest(r *http.Request) bool {
+	return isLoopbackPeer(r) && isLoopbackHost(r.Host) && !isForwarded(r.Header)
+}
+
+func isLoopbackHost(hostport string) bool {
+	host := hostname(hostport)
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// isForwarded only looks at which headers are present: their values are
+// whatever the sender chose.
+func isForwarded(h http.Header) bool {
+	for name := range h {
+		name = http.CanonicalHeaderKey(name)
+		if forwardingHeaders[name] || strings.HasPrefix(name, "X-Forwarded") {
+			return true
+		}
+	}
+	return false
+}
+
+// isLoopbackPeer checks the actual TCP peer address, never one from a header.
+func isLoopbackPeer(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr

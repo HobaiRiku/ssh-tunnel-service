@@ -10,7 +10,9 @@ Send the token from the `token` file in the data directory with every request:
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:2222/api/tunnels
 ```
 
-Two endpoints need no token: `/api/health`, and `/api/bootstrap`, which returns the token to clients on the same machine only.
+Two endpoints need no token: `/api/health`, and `/api/bootstrap`. The latter returns the token, but only to a request made directly on the same machine: it must come from a loopback address, be addressed to `localhost` or a loopback IP, and carry no proxy header (`Forwarded`, `X-Forwarded-*`, `X-Real-IP`, `Via` and similar). Others get `403`.
+
+A reverse proxy on the same machine that sets `Host` to a local address and adds none of these headers cannot be told apart from a local client, and its visitors get the token. Give such a proxy its own login, other than HTTP Basic: the web UI uses the `Authorization` header for the token.
 
 Browsers cannot set headers on a WebSocket. They pass the token as a subprotocol instead: `ssh-tunnel` and `bearer.<token>`.
 

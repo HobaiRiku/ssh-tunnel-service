@@ -64,6 +64,41 @@ func TestOriginAllowed(t *testing.T) {
 	}
 }
 
+func TestIsLocalRequest(t *testing.T) {
+	for _, tc := range []struct {
+		peer, host, header string
+		want               bool
+	}{
+		{"127.0.0.1:1", "localhost:2222", "", true},
+		{"127.0.0.1:1", "LOCALHOST.", "", true},
+		{"127.0.0.1:1", "127.0.0.1:2222", "", true},
+		{"[::1]:1", "[::1]:2222", "", true},
+		{"127.0.0.1:1", "", "", false},
+		{"127.0.0.1:1", "tunnels.example.com", "", false},
+		{"127.0.0.1:1", "localhost.example.com", "", false},
+		{"127.0.0.1:1", "192.168.1.5:2222", "", false},
+		{"192.168.1.5:1", "localhost:2222", "", false},
+		{"127.0.0.1:1", "localhost:2222", "Forwarded", false},
+		{"127.0.0.1:1", "localhost:2222", "X-Forwarded-For", false},
+		{"127.0.0.1:1", "localhost:2222", "x-forwarded-host", false},
+		{"127.0.0.1:1", "localhost:2222", "X-Forwarded-Proto", false},
+		{"127.0.0.1:1", "localhost:2222", "X-Forwarded-Anything", false},
+		{"127.0.0.1:1", "localhost:2222", "X-Real-IP", false},
+		{"127.0.0.1:1", "localhost:2222", "Via", false},
+		{"127.0.0.1:1", "localhost:2222", "CF-Connecting-IP", false},
+		{"127.0.0.1:1", "localhost:2222", "Accept-Language", true},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr, r.Host = tc.peer, tc.host
+		if tc.header != "" {
+			r.Header.Set(tc.header, "") // presence counts, not the value
+		}
+		if got := IsLocalRequest(r); got != tc.want {
+			t.Errorf("IsLocalRequest(peer %q, host %q, header %q) = %v, want %v", tc.peer, tc.host, tc.header, got, tc.want)
+		}
+	}
+}
+
 func TestIsLoopbackPeer(t *testing.T) {
 	for addr, want := range map[string]bool{
 		"127.0.0.1:1": true, "[::1]:1": true, "[::ffff:127.0.0.1]:1": true,
@@ -72,8 +107,8 @@ func TestIsLoopbackPeer(t *testing.T) {
 		r := httptest.NewRequest("GET", "/", nil)
 		r.RemoteAddr = addr
 		r.Header.Set("X-Forwarded-For", "127.0.0.1")
-		if got := IsLoopbackPeer(r); got != want {
-			t.Errorf("IsLoopbackPeer(%q) = %v, want %v", addr, got, want)
+		if got := isLoopbackPeer(r); got != want {
+			t.Errorf("isLoopbackPeer(%q) = %v, want %v", addr, got, want)
 		}
 	}
 }

@@ -184,6 +184,8 @@ func apiClientFromHome(home string) (*apiClient, error) {
 	return c, nil
 }
 
+const bootstrapPath = "/api/bootstrap"
+
 // resolveToken fetches the API token from the loopback-only bootstrap endpoint.
 // Success doubles as a liveness check, so discovery can use it to pick a
 // reachable instance.
@@ -191,7 +193,7 @@ func (a *apiClient) resolveToken() error {
 	var out struct {
 		Token string `json:"token"`
 	}
-	if err := a.request(http.MethodGet, "/api/bootstrap", nil, &out); err != nil {
+	if err := a.request(http.MethodGet, bootstrapPath, nil, &out); err != nil {
 		return err
 	}
 	if out.Token == "" {
@@ -282,6 +284,11 @@ func (a *apiClient) request(method, path string, body, out any) error {
 	req, err := http.NewRequest(method, a.base+path, reader)
 	if err != nil {
 		return err
+	}
+	if path == bootstrapPath {
+		// The token is only given to requests addressed to this machine as such;
+		// http_listen may name it differently (e.g. an /etc/hosts entry).
+		req.Host = "localhost"
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")

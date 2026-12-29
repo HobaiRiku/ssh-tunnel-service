@@ -5,7 +5,7 @@ import { submitToken } from '@/api/client'
 import { useI18n } from '@/i18n'
 
 // Shown when the service did not hand this browser its access token, which it
-// only does for browsers on the machine it runs on.
+// only does for browsers opened directly on the machine it runs on.
 const { t } = useI18n()
 const token = ref('')
 const busy = ref(false)

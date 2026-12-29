@@ -45,10 +45,10 @@ func handler(token string) http.Handler {
 			servePlaceholder(w, r)
 			return
 		}
-		// The shell carries the API token, so only a browser on this machine gets
-		// it filled in; anyone else is asked for the token by the UI.
+		// The shell carries the API token, so only a browser opened directly on
+		// this machine gets it filled in; anyone else is asked for it by the UI.
 		shellToken := ""
-		if access.IsLoopbackPeer(r) {
+		if access.IsLocalRequest(r) {
 			shellToken = token
 		}
 		serveEmbedded(w, r, uiFS, shellToken)

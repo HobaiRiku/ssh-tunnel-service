@@ -212,7 +212,7 @@ const messages = {
     },
     gate: {
       title: 'Access token needed',
-      body: 'The service only signs in browsers on its own machine automatically. Paste the content of the "token" file from the service\'s data directory; this browser remembers it.',
+      body: 'Only a browser opened directly on the service\'s own machine is signed in automatically. Paste the content of the "token" file from the service\'s data directory; this browser remembers it.',
       placeholder: 'Access token',
       rejected: 'The service did not accept this token.',
       submit: 'Continue',
@@ -613,7 +613,7 @@ const messages = {
     },
     gate: {
       title: '需要访问令牌',
-      body: '只有服务所在机器上的浏览器会自动登录。请粘贴服务数据目录中 token 文件的内容，此浏览器会记住它。',
+      body: '只有直接在服务所在机器上打开的浏览器会自动登录。请粘贴服务数据目录中 token 文件的内容，此浏览器会记住它。',
       placeholder: '访问令牌',
       rejected: '服务没有接受这个令牌。',
       submit: '继续',
