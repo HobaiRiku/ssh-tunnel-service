@@ -1,7 +1,6 @@
 package services
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -136,8 +135,8 @@ func (m *Manager) Start(name string) error {
 	// forwarded port and block the next start.
 	cmd.Cancel = func() error { return signalTerminate(cmd.Process) }
 	cmd.WaitDelay = stopGracePeriod
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	stderr := newTailBuffer(stderrTailSize)
+	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
 		m.mu.Unlock()
 		if rl != nil {
@@ -157,11 +156,11 @@ func (m *Manager) Start(name string) error {
 	m.mu.Unlock()
 
 	m.logger.Info("tunnel started", "name", name, "pid", cmd.Process.Pid, "remote", remote.Name, "key", remote.Key, "args", args)
-	go m.waitProcess(name, mp, &stderr, startedAt)
+	go m.waitProcess(name, mp, stderr, startedAt)
 	return nil
 }
 
-func (m *Manager) waitProcess(name string, mp *managedProc, stderr *bytes.Buffer, startedAt time.Time) {
+func (m *Manager) waitProcess(name string, mp *managedProc, stderr *tailBuffer, startedAt time.Time) {
 	defer close(mp.done)
 	waitErr := mp.cmd.Wait()
 	// Release the user-facing port together with the process, before anyone
