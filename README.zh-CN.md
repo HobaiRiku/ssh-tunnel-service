@@ -175,6 +175,7 @@ ssh-tunnel tunnel update prod-pg --direct
 | | 系统服务 | 用户服务、`ssh-tunnel run` |
 | --- | --- | --- |
 | Linux | `/etc/ssh-tunnel-service` | `~/.ssh-tunnel-service` |
+| OpenWrt | `/etc/ssh-tunnel-service` | 同一目录，因为以 root 运行 |
 | macOS | `/Library/Application Support/ssh-tunnel-service` | `~/.ssh-tunnel-service` |
 | Windows | `%ProgramData%\ssh-tunnel-service` | `%USERPROFILE%\.ssh-tunnel-service` |
 
@@ -207,6 +208,11 @@ ssh-tunnel start --user
 | `ssh_host_key_policy` | `accept-new`：首次连接时信任新服务器，之后密钥变化就拒绝 · `strict`：只信任 `known_hosts` 中已有的服务器 · `insecure`：不检查 | `accept-new` |
 | `log_max_size_mb`、`log_max_backups`、`log_max_age_days`、`log_compress` | 日志轮转 | 20、10、14、`false` |
 | `log_console` | 同时把日志输出到终端 | `false` |
+
+在 OpenWrt 上，上面的命令不需要 `sudo`。路由器上还有两点要注意：
+
+- **存储空间。** 日志写在路由器的闪存里，按默认设置最多会占约 220 MB。空间小的设备，请设置 `log_max_size_mb: 1` 和 `log_max_backups: 1`。
+- **升级固件。** 要保留服务器、密钥和隧道，请在 `/etc/sysupgrade.conf` 中加一行 `/etc/ssh-tunnel-service/`。升级后需要重新安装程序：装好 OpenSSH 客户端，下载 `ssh-tunnel`，再运行它的 `install` 和 `start` 命令。
 
 ## 安全
 

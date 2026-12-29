@@ -175,6 +175,7 @@ Servers, keys and tunnels are managed through the web UI or the CLI. Do not edit
 | | System service | User service, `ssh-tunnel run` |
 | --- | --- | --- |
 | Linux | `/etc/ssh-tunnel-service` | `~/.ssh-tunnel-service` |
+| OpenWrt | `/etc/ssh-tunnel-service` | same directory, since you are root |
 | macOS | `/Library/Application Support/ssh-tunnel-service` | `~/.ssh-tunnel-service` |
 | Windows | `%ProgramData%\ssh-tunnel-service` | `%USERPROFILE%\.ssh-tunnel-service` |
 
@@ -207,6 +208,11 @@ ssh-tunnel start --user
 | `ssh_host_key_policy` | `accept-new`: trust a new server once, refuse it if its key changes · `strict`: only servers already in `known_hosts` · `insecure`: no check | `accept-new` |
 | `log_max_size_mb`, `log_max_backups`, `log_max_age_days`, `log_compress` | Log rotation | 20, 10, 14, `false` |
 | `log_console` | Also print the log to the terminal | `false` |
+
+On OpenWrt, leave out `sudo` in the commands above. Two more things matter on a router:
+
+- **Storage.** Logs go to the router's flash and may grow to about 220 MB by default. On a small device, set `log_max_size_mb: 1` and `log_max_backups: 1`.
+- **Firmware upgrades.** To keep your servers, keys and tunnels, add the line `/etc/ssh-tunnel-service/` to `/etc/sysupgrade.conf`. After the upgrade, set the program up again: install the OpenSSH client, download `ssh-tunnel`, then run its `install` and `start` commands.
 
 ## Security
 
